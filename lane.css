@@ -1,0 +1,348 @@
+@font-face{font-family:Barlow Condensed;src:url("/assets/heading.woff2") format("woff2");font-style:normal;font-weight:800;font-display:swap}
+.home{--signal:#c8102e;--paper:#f5f1e7;--rail:clamp(16px,4.6vw,40px);--mast:48px;--phonebar:calc(var(--bar-height) + env(safe-area-inset-bottom));--screen:100vh;--screen:100svh;color:var(--paper);background:#191b1b}
+.home-mast{height:calc(var(--mast) + env(safe-area-inset-top));padding:env(safe-area-inset-top) var(--rail) 0;position:fixed;inset:0 0 auto;z-index:15;background:#191b1b;border-bottom:1px solid #ffffff16;display:flex;align-items:center;justify-content:space-between}
+.wordmark{display:inline-flex;align-items:center;gap:9px;min-height:44px;font-weight:830;font-size:clamp(18px,3vw,22px);letter-spacing:-.055em;white-space:nowrap}
+.wordmark::before{content:"";height:.94em;width:3px;background:var(--signal)}
+.mast-caption{margin-left:auto;font-size:12px;font-weight:500;color:#d5d3cc}
+.home .quick-bar{z-index:16;background:#191b1b}
+.home .bar-actions{max-width:none;padding-inline:12px;gap:7px}
+.home .bar-actions a{border-radius:4px}
+.home .bar-quote{background:var(--signal)}
+.home a:focus-visible{outline:3px solid #fff2ab;outline-offset:2px}
+#journey{position:relative;display:flex;flex-direction:column;isolation:isolate;outline:none}
+#journey>*{flex:none}
+.tile{width:100%;aspect-ratio:var(--ph);position:relative}
+.road-plate,.surface,.road-plate picture{position:absolute;inset:0;width:100%;height:100%;display:block}
+.road-plate[data-plate=CARDS] picture{height:50%}
+.road-plate[data-plate=CARDS] picture:nth-of-type(2),.road-plate[data-plate=CARDS] noscript picture:nth-of-type(2){top:50%}
+.drive-view{display:none}
+#lane-car{position:absolute;z-index:1;left:58.704%;top:52.821%;transform:translate(-50%,-50%);width:14.1%;aspect-ratio:384/737;pointer-events:none}
+#lane-car img{position:absolute;inset:0;width:100%;height:100%;scale:.82}
+.car-shadow{transform:translate(4%,3%)}
+.hero{position:absolute;inset:0;max-height:var(--screen);background:linear-gradient(100deg,#10160979,transparent 63%);pointer-events:none}
+.hero-copy{position:absolute;top:max(calc(var(--mast) + 30px),16%);left:var(--rail);width:65%;max-width:640px}
+.place-line,.sequence,.road-hint,.art-note,.continue{font-size:11px;line-height:1.25;font-weight:680;letter-spacing:.12em}
+.place-line{display:flex;align-items:center;gap:8px;text-transform:uppercase;font-size:clamp(9px,2.4vw,12px);letter-spacing:.105em}
+.place-line::before,.sequence i{content:"";width:22px;height:2px;flex:none;background:var(--signal)}
+.hero h1{font:800 clamp(38px,10.7vw,82px)/.93 "Barlow Condensed",Arial,sans-serif;text-transform:uppercase;letter-spacing:-.025em;margin:15px 0 19px;text-wrap:balance;text-shadow:0 2px 12px #0005}
+.hero-actions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px}
+.hero-actions a,.road-hint{pointer-events:auto;display:inline-flex;align-items:center;justify-content:space-between;gap:9px;min-height:44px}
+.hero-actions a{border:1px solid #ffffff80;border-radius:3px;background:#191b1bec;padding:0 12px;font-size:14px;font-weight:670;letter-spacing:-.025em}
+.hero-actions a:last-child{background:var(--signal);border-color:var(--signal)}
+.hero-actions .icon{width:14px;height:14px}
+.road-hint{position:absolute;left:var(--rail);bottom:calc(var(--phonebar) + 15px);gap:14px;text-transform:uppercase;text-shadow:0 1px 5px #151810}
+.road-hint::after{content:"";height:1px;background:#f4f2eba6;width:38px}
+.art-note{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.anchor{height:0;position:relative;scroll-margin-top:var(--mast)}
+.stop{position:relative;isolation:isolate;scroll-margin-top:var(--mast)}
+.stop-screen{position:relative;height:max(565px,var(--screen));overflow:hidden;background:#352e26}
+:is(.landed,.approach),.stop-screen>picture{position:absolute;inset:0;width:100%;height:100%}
+:is(.landed,.approach){object-fit:cover;object-position:50% 0%;top:var(--mast);height:calc(100% - var(--mast) - var(--phonebar))}
+.stop[data-key=engine] :is(.landed,.approach){top:calc(var(--mast) - 15%);height:calc(115% - var(--mast) - var(--phonebar));object-position:48% top}
+.stop[data-key=gearbox] :is(.landed,.approach){top:calc(var(--mast) - 5.5%);height:calc(105.5% - var(--mast) - var(--phonebar))}
+.part-group{position:absolute;right:var(--phone-edge);top:calc(var(--mast) + 12.5%);width:var(--phone-width);aspect-ratio:800/577;pointer-events:none}
+.part-group img,.part-group picture{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.part-group picture{z-index:1}
+.stop[data-key=engine] .part-group{left:var(--phone-edge);right:auto;top:calc(var(--mast) + 22%)}
+.stop[data-key=gearbox] .part-group{top:calc(var(--mast) + 24%)}
+.menu{--edge:polygon(0 0,92% 16%,100% 100%,0 100%);position:absolute;left:0;bottom:var(--phonebar);width:94%;height:40%;min-height:264px;display:flex;align-items:center;isolation:isolate}
+.menu::before,.menu::after{content:"";position:absolute;inset:0;z-index:-1;clip-path:var(--edge);background:var(--signal)}
+.menu::after{inset:2px 2px -1px 0;background:#191b1b}
+.menu-copy{width:100%;padding:clamp(18px,3svh,34px) 15% 10px var(--rail)}
+.sequence{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.08em}
+.sequence i{width:24px}
+.menu h2{max-width:8ch;margin:clamp(7px,1.25svh,16px) 0 7px;text-transform:uppercase;font:800 clamp(34px,min(11.9vw,6.1svh),82px)/.87 "Barlow Condensed",Impact,Arial,sans-serif;letter-spacing:-.026em}
+.menu h2 span{display:block}
+.synopsis{color:#e0ded8;font-size:clamp(14px,3.8vw,17px);line-height:1.24;max-width:34ch}
+.menu-links{margin-top:clamp(7px,1.5svh,18px);border-bottom:1px solid #605f5c}
+.menu-links a{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #605f5c;min-height:44px;font-weight:670;font-size:16px;letter-spacing:-.02em;padding:2px 4px 2px 0}
+.menu-links b{font:600 24px/1 Arial;color:#ff4562}
+.menu-links .icon{width:14px;height:14px}
+.menu-links a:focus-visible,.menu-links a:hover{background:#333535}
+.menu-links a:focus-visible :is(b,.icon),.menu-links a:hover :is(b,.icon){color:#ff5170}
+.menu-links:has(a:last-child:is(:focus-visible,:hover)) a:first-child b{visibility:hidden}
+.menu-links a:last-child:is(:focus-visible,:hover) .icon{display:none}
+.menu-links a:last-child:is(:focus-visible,:hover)::after{content:"›";font:600 24px/1 Arial;color:#ff5170}
+.continue{display:none;margin-top:13px;text-transform:uppercase;font-size:9px;letter-spacing:.16em}
+.meter{height:2px;background:#636360;margin:0 0 7px}
+.meter i{display:block;width:100%;height:100%;background:#fa3454;transform-origin:0 50%}
+.stop[data-key=engine] .menu{--edge:polygon(8% 16%,100% 0,100% 100%,0 100%);left:auto;right:0}
+.stop[data-key=engine] .menu::after{inset:2px 0 -1px 2px}
+.stop[data-key=engine] .menu-copy{padding-inline:18% var(--rail);text-align:right}
+.stop[data-key=engine] :is(.sequence,.menu-links a){justify-content:flex-end}
+.stop[data-key=engine] :is(.menu h2,.synopsis){margin-inline-start:auto}
+.extras{position:absolute;top:13%;left:var(--rail);width:51%}
+.extras h2{font:800 clamp(28px,7.6vw,60px)/.95 "Barlow Condensed",Arial,sans-serif;text-transform:uppercase;letter-spacing:-.025em;margin:0 0 12px;max-width:14ch;text-shadow:0 1px 12px #111}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:0;list-style:none}
+.grid li,.grid li>a{display:flex;align-items:center;gap:8px}
+.grid li{min-height:58px;padding:9px 10px;background:#191b1b;border:1px solid #797a6f;color:#f5f1e7}
+.grid li:has(>a){padding:0}
+.grid li>a{width:100%;min-height:56px;padding:8px 10px}
+.grid .part-icon{width:30px;height:30px;flex:none;color:#e2e0d7;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.grid .icon{margin-left:auto;width:12px;height:12px}
+.small-name{font-weight:610;font-size:16px;letter-spacing:-.03em;line-height:1.13}
+.availability{display:block;font-size:16px;font-weight:400;color:#d1d1c8;line-height:1.2;margin:4px 0 0}
+.quote{position:absolute;left:var(--rail);right:var(--rail);top:63%;padding:clamp(16px,4vw,30px);border-radius:6px;border:0;color:#191b1b;background:#f5f1e7;scroll-margin-top:calc(var(--mast) + 20px)}
+.quote h2{font:800 clamp(27px,7.5vw,44px)/1 "Barlow Condensed",Arial,sans-serif;text-transform:uppercase;letter-spacing:-.02em}
+.quote h2::after{margin:10px 0 4px;width:27px;background:var(--signal)}
+.quote-phone,.quote address a{display:inline-flex;min-height:44px;align-items:center}
+.quote-phone{font-weight:760;font-size:clamp(18px,4.9vw,27px);letter-spacing:-.04em}
+.quote p,.quote address{font-size:16px;line-height:1.3}
+.quote address{margin-top:9px;border-top:1px solid #bab9ac;padding-top:7px}
+.quote address a{display:block;position:relative;align-content:center;padding-right:20px}
+.quote address .icon{position:absolute;right:0;top:50%;width:14px;height:14px;transform:translateY(-50%)}
+@media(width < 400px){.quote address br{display:none}}
+.quote a:focus-visible{outline-color:#191b1b}
+.footer{position:relative;background:#191b1b}
+/* Round 9b: the footer is first painted when it enters Chrome's paint area, at the ECU leave on a 390 x 844 phone.
+   Skip-ink made that one paint cost 15-25 ms at 6x CPU (glyph outlines for the underlines); with the 4 px offset the
+   underline already clears the descenders, so it looks the same. */
+.footer a{text-decoration-skip-ink:none}
+/* Round 9b: will-change gives the footer layer an unlimited paint area, so it is painted once at load instead of at
+   the moment it enters the root's paint area (y ~2820 on a 390 x 844 phone, the ECU leave cut). */
+.moving .footer{will-change:transform}
+.illustration-credit{margin-top:12px;color:#c0c1b9}
+.moving .drive-view{position:sticky;top:0;display:block;margin-bottom:calc(-1 * var(--screen));height:var(--screen);overflow:hidden;pointer-events:none;isolation:isolate}
+.road-camera,.road-dim{position:absolute;inset:0;overflow:hidden}
+.drive-view{background:#101215}
+.road-dim{opacity:0;background:radial-gradient(ellipse at 58% 40%,transparent 10%,#080a0c 95%)}
+.road-camera .road-plate{bottom:auto}
+.road-strip{position:absolute;inset:0;will-change:transform}
+.moving :is(.extras,.quote,.footer){contain:layout paint;transform:translateZ(0)}
+
+
+.moving :is(.menu-copy,.extras,.quote){content-visibility:auto}
+.moving :is(.staged .menu-copy,.staged.extras,.staged.quote),.moving :is(.extras,.quote):focus-within{content-visibility:visible}
+.moving .menu-copy{contain-intrinsic-size:auto 215px;transform:translateZ(0)}
+.moving .extras{contain-intrinsic-size:auto 680px}
+.moving .quote{contain-intrinsic-size:auto 220px}
+.road-strip .road-plate{background-image:var(--preview-p);background-size:100% 100%;contain:paint;transform:translateZ(0)}
+@media(min-width:900px),(min-width:600px) and (max-height:520px) and (orientation:landscape){
+ .road-strip .road-plate{background-image:var(--preview-l)}
+}
+.road-camera,#lane-car,.road-dim{will-change:transform,opacity}
+.moving .road-camera #lane-car{top:0;left:0}
+.moving .tile{pointer-events:none}
+.moving .tile a,.moving .extras,.moving .quote{pointer-events:auto}
+.moving .extras{top:max(14%,62svh)}
+
+.moving .stop{height:calc(3 * var(--screen));margin-top:calc(-.4 * var(--screen));margin-bottom:calc(-.6 * var(--screen));z-index:2;pointer-events:none}
+.moving .stop-screen{overflow:clip;position:sticky;top:0;height:var(--screen);background:transparent;contain:layout paint;transform:translateZ(0)}
+.moving .stop.far .stop-screen{visibility:hidden}
+.moving .stop.far .menu{visibility:visible}
+.approach{display:none}
+.moving .approach{display:block}
+.moving .stop-screen>picture{opacity:0;z-index:-1}
+.moving .stop-screen>picture.decoded{opacity:1}
+.moving .stop :is(.landed,.approach){opacity:0;transform-origin:0 0}
+.moving .stop :is(.part-group,.menu,.landed){opacity:0}
+.moving .stop.actionable .menu-links{pointer-events:auto}
+.moving .continue{display:block}
+html:not(.moving) .stop-screen{--phonebar:0px;height:max(500px,calc(var(--screen) - var(--bar-height) - env(safe-area-inset-bottom)))}
+@media(max-width:899.98px) and (orientation:portrait){
+ html:not(.moving) .stop-screen{height:max(500px,calc(var(--screen) - var(--mast) - var(--bar-height) - env(safe-area-inset-bottom)))}
+ html:not(.moving) .stop:is([data-key=ecu],[data-key=gearbox]) .landed{top:0;height:100%}
+}
+.moving .stop :is(.part-group,.menu,.landed,.approach){will-change:transform,opacity}
+.moving .stop-screen .art-note{opacity:0}
+.moving .stop.actionable .art-note{opacity:1}
+@media(min-width:550px) and (max-width:899.98px){
+ .part-group{width:calc(var(--phone-width)*.94);right:calc(var(--phone-edge)*.94);top:23%}
+ .stop[data-key=engine] .part-group{left:calc(var(--phone-edge)*.94);top:33%}
+ .stop[data-key=engine] :is(.landed,.approach){top:var(--mast);height:calc(100% - var(--mast) - var(--phonebar));object-position:center 44%}
+ .stop[data-key=gearbox] .part-group{top:37%}
+ .menu{width:84%}.menu h2{font-size:clamp(54px,7.8vw,76px)}
+ .menu-copy{max-width:600px;padding-inline-end:19%}
+ .extras{width:54%}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-wide{grid-column:1/-1}
+ .grid li,.grid li>a{min-height:76px}
+ .quote{right:auto;width:min(72%,580px)}
+}
+@media(min-width:900px),(min-width:600px) and (max-height:520px) and (orientation:landscape){
+ .home{--rail:clamp(28px,3.5vw,80px);--mast:58px}
+ .home-mast{padding-inline:clamp(22px,2.5vw,52px)}
+ .mast-caption{margin-right:20px}
+ .home .bar-actions{padding:0;gap:6px}.home .quick-bar{background:none}
+ .home .bar-actions a{min-height:44px}.home .section-link{font-size:14px}
+ .tile{aspect-ratio:var(--dh)}
+ #lane-car{width:6%;left:53.6458%;top:65%}
+ .hero-copy{top:max(calc(var(--mast) + 20px),23%);width:42%;max-width:670px}
+ .hero h1{font-size:clamp(64px,5.9vw,116px);margin:17px 0 25px}
+ .hero-actions a{font-size:16px;padding:0 15px;min-height:48px}
+ .road-hint{bottom:24px}
+ .stop-screen{min-height:0}
+ :is(.landed,.approach),.stop[data-key=engine] :is(.landed,.approach),.stop[data-key=gearbox] :is(.landed,.approach){inset:0;width:100%;height:100%;object-position:center}
+ .stop[data-key=ecu] :is(.landed,.approach){inset:-15% 0 0 -8%;width:108%;height:115%;object-position:62% bottom}
+ .stop[data-key=gearbox] :is(.landed,.approach){top:-16%;height:116%;object-position:88% bottom}
+ .part-group{width:var(--wide-width);top:auto;bottom:-29svh;right:-25svh}
+ .stop[data-key=engine] .part-group{top:auto;bottom:-16svh;left:-34svh}
+ .stop[data-key=gearbox] .part-group{top:auto;bottom:-27svh}
+ .menu,.stop[data-key=engine] .menu{top:22%;bottom:0;width:36%;height:auto;min-height:0}
+ .menu{--edge:polygon(0 0,79% 3.5%,100% 100%,0 100%)}
+ .stop[data-key=engine] .menu{--edge:polygon(21% 3.5%,100% 0,100% 100%,0 100%)}
+ .menu-copy{padding:3vh 21% 3vh 8%}
+ .stop[data-key=engine] .menu-copy{padding:3vh 8% 3vh 25%;text-align:left}
+ .stop[data-key=engine] :is(.menu h2,.synopsis){margin-inline-start:0}
+ .stop[data-key=engine] .sequence{justify-content:flex-start}
+ .stop[data-key=engine] .menu-links a{justify-content:space-between}
+ .sequence{font-size:clamp(12px,1vw,15px)}
+ .menu h2{font-size:clamp(48px,min(5.8vw,10svh),115px);margin:clamp(12px,2.1svh,25px) 0 16px}
+ .synopsis{font-size:clamp(16px,1.2vw,21px)}
+ .menu-links{margin-top:clamp(15px,2.7svh,36px)}
+ .menu-links a{min-height:clamp(46px,6svh,70px);font-size:clamp(18px,1.28vw,24px)}
+ .continue{margin-top:clamp(17px,2.8svh,38px);font-size:10px}
+ .extras{top:18%;width:49%}.extras h2{font-size:clamp(38px,4.2vw,76px);max-width:15ch;margin-bottom:22px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .grid li,.grid li>a{min-height:clamp(64px,6.5vw,102px);gap:clamp(10px,1vw,23px)}
+ .grid li{padding:12px 16px}.grid li>a{padding:12px 16px}
+ .grid .card-wide{grid-column:1/-1}.grid .part-icon{width:clamp(32px,3vw,54px);height:auto}
+ .small-name{font-size:clamp(17px,1.42vw,26px)}
+ .quote{left:var(--rail);right:auto;top:52%;width:min(42%,580px);padding:clamp(20px,2.4vw,40px)}
+}
+@media(max-height:665px) and (max-width:599.98px){
+ .menu{min-height:269px}.menu-copy{padding-top:18px;padding-bottom:6px}
+ .menu h2{font-size:32px;max-width:none;margin:5px 0}
+ .continue{margin-top:6px}.menu-links{margin-top:6px}
+}
+@media(max-height:520px){
+ .home{--mast:44px}
+ .stop-screen{height:max(420px,var(--screen))}
+ .hero-copy{top:calc(var(--mast) + 12px)}
+ .hero h1{font-size:clamp(30px,5.8vw,46px);margin:7px 0}
+}
+@media(max-height:600px) and (max-width:599.98px){
+ .menu{height:40%;min-height:220px}
+ .menu h2 span{display:inline}
+ .menu h2{font-size:30px}
+ .stop[data-key=engine] :is(.landed,.approach){top:calc(var(--mast) - 19%);height:calc(119% - var(--mast) - var(--phonebar))}
+ .stop[data-key=engine] .part-group{top:calc(var(--mast) + 22%)}
+}
+@media(min-width:600px) and (max-height:520px) and (orientation:landscape){
+ .home .mast-caption{margin-right:0}
+ .home .quick-bar{background:#191b1b}
+ .menu,.stop[data-key=engine] .menu{top:calc(var(--mast) + 8px);bottom:var(--phonebar);width:39%}
+ .menu-copy,.stop[data-key=engine] .menu-copy{padding-block:8px}
+ .menu h2{font-size:clamp(24px,7.3svh,37px);margin:5px 0}
+ .synopsis{font-size:14px;line-height:1.15}
+ .menu-links{margin-top:5px}.menu-links a{min-height:44px;font-size:15px}
+ .continue{margin-top:5px;font-size:8px}
+ .part-group,.stop[data-key=engine] .part-group{bottom:calc(var(--phonebar) - 12%)}
+ .stop[data-key=gearbox] .part-group{width:min(48vw,70svh);right:-3svh;bottom:calc(var(--phonebar) - 3svh)}
+ .stop[data-key=gearbox] :is(.landed,.approach){top:0;height:100%;object-position:center 35%}
+ .road-hint{bottom:var(--phonebar)}
+}
+@media(prefers-reduced-motion:reduce){
+ .home *{animation:none!important;transition:none!important}
+}
+.stop[data-key=ecu] .part-group :is(picture,.part-shadow){transform:scaleX(-1)}
+.continue{font-size:11px}
+@media (max-width:899.98px) and (orientation:portrait){
+ .stop-screen{--menu-height:clamp(215px,29svh,254px)}
+ .menu,.stop[data-key=engine] .menu{height:var(--menu-height);min-height:0;width:96%}
+ .menu{--edge:polygon(0 0,93% 20%,100% 100%,0 100%)}
+ .stop[data-key=engine] .menu{--edge:polygon(7% 20%,100% 0,100% 100%,0 100%)}
+ .menu-copy,.stop[data-key=engine] .menu-copy{max-width:none;padding:16px 10% 8px var(--rail)}
+ .stop[data-key=engine] .menu-copy{padding-inline:10% var(--rail)}
+ .menu h2{max-width:none;font-size:clamp(33px,9.4vw,53px);margin:4px 0;line-height:.94}
+ .menu h2 span{display:inline}
+ .menu-links{margin-top:7px}
+ .synopsis{max-width:none}
+ .continue{margin-top:6px}
+ .meter{margin-bottom:4px}
+ .part-group,.stop[data-key=engine] .part-group,.stop[data-key=gearbox] .part-group{
+  width:var(--phone-width);top:calc(100% - var(--phonebar) - var(--menu-height) - 8px + var(--lift,0px));translate:0 calc(-1 * var(--sole));
+ }
+ .part-group,.stop[data-key=gearbox] .part-group{right:var(--phone-edge)}
+ .stop[data-key=engine] .part-group{left:calc(var(--phone-edge) - 10vw);--lift:14px}
+ .stop[data-key=engine] :is(.landed,.approach){height:calc(115% - var(--mast) - var(--phonebar) + 2px);object-position:center top}
+ .stop[data-key=gearbox] :is(.landed,.approach){top:calc(var(--mast) - 3%);height:calc(103% - var(--mast) - var(--phonebar))}
+}
+@media(max-width:899.98px) and (min-aspect-ratio:1/2) and (orientation:portrait){
+ .stop[data-key=engine] .part-group{left:calc(var(--phone-edge) - 16vw)}
+ .stop[data-key=gearbox] .part-group{right:calc(var(--phone-edge) - 18vw);--lift:26px}
+ .stop:is([data-key=engine],[data-key=gearbox]) :is(.landed,.approach){top:calc(var(--mast) - 1.5%);height:calc(101.5% - var(--mast) - var(--phonebar));object-position:center top}
+}
+@media(min-width:550px) and (max-width:899.98px) and (orientation:portrait){
+ .stop-screen{--menu-height:230px}
+ .stop[data-key=gearbox] :is(.landed,.approach){object-position:center 18%}
+}
+@media(max-width:549px) and (max-aspect-ratio:1/2) and (orientation:portrait){
+ .stop[data-key=engine] :is(.landed,.approach){top:calc(var(--mast) - 3%);height:calc(103% - var(--mast) - var(--phonebar));object-position:right top}
+ .stop[data-key=gearbox] :is(.landed,.approach){object-position:right top}
+ .stop[data-key=gearbox] .part-group{--lift:24px}
+}
+@media(max-width:549px) and (max-height:600px) and (orientation:portrait){
+ .stop[data-key=ecu] .part-group,.stop[data-key=gearbox] .part-group{
+  width:min(84vw,54svh);right:-8vw;--lift:8px;
+ }
+ .stop[data-key=gearbox] .part-group{width:min(70vw,47svh);right:-3vw;--lift:42px}
+ .stop[data-key=gearbox] :is(.landed,.approach){object-position:center 4%}
+ .stop[data-key=engine] .part-group{
+  width:min(109vw,76svh);left:-35vw;top:calc(var(--mast) + 8px);translate:0 -9%;
+ }
+}
+@media(min-width:900px){
+ #lane-car{--verge:clamp(20px,1.458333vw,28px);width:clamp(16px,calc(7% - 2.5 * var(--verge)),88px);left:calc(53.6458% + var(--verge))}
+ .stop[data-key=gearbox] .approach{top:-10%;height:110%}
+ .part-group,.stop[data-key=engine] .part-group,.stop[data-key=gearbox] .part-group{top:96%;bottom:auto;translate:0 calc(-1 * var(--sole))}
+ .stop[data-key=gearbox] .part-group{right:-17svh;top:108%}
+}
+@media(min-width:900px) and (max-aspect-ratio:1.45){
+ .stop[data-key=engine] .part-group{left:-51svh}
+}
+
+@media(max-width:549px) and (min-height:600px) and (max-height:665px) and (orientation:portrait){
+ .stop[data-key=ecu] .part-group{width:min(88vw,54svh);right:-5vw;--lift:7px}
+ .stop[data-key=engine] .part-group{--lift:22px}
+ .stop[data-key=gearbox] :is(.landed,.approach){top:calc(var(--mast) + 4px);height:calc(100% - var(--mast) - var(--phonebar));object-position:center top}
+ .stop[data-key=gearbox] .part-group{width:min(73vw,45svh);right:-2vw;--lift:22px}
+}
+
+/* The full-screen image can be sampled by the compositor between main-thread callbacks. */
+@supports (animation-timeline: scroll(root block)) and (animation-range: 0px 100px) {
+ .moving.native-pin .stop{--part-entry:105%;--menu-entry:-105%;--drift:6px}
+ .moving.native-pin .stop[data-key=engine]{--part-entry:-105%;--menu-entry:105%;--drift:-6px}
+ .moving.native-pin .menu{animation:menu-travel 1s linear both}
+ .moving.native-pin .part-group{animation:part-travel 1s linear both}
+ .moving.native-pin .meter i{animation:hold-progress 1s linear both}
+ .moving.native-pin .stop :is(.menu,.part-group,.meter i){
+  animation-timeline:scroll(root block);animation-range:var(--pin-start) var(--pin-end);
+ }
+ @keyframes menu-travel{
+  0%,16%,84%,100%{opacity:0;transform:translateX(var(--menu-entry));animation-timing-function:cubic-bezier(.333333,0,.666667,1)}
+  23.5%,76.5%{opacity:1;transform:translateX(0);animation-timing-function:cubic-bezier(.333333,0,.666667,1)}
+ }
+ @keyframes part-travel{
+  0%,16%,84%,100%{opacity:0;transform:translateX(var(--part-entry));animation-timing-function:cubic-bezier(.333333,0,.666667,1)}
+  23.5%{opacity:1;transform:translateX(calc(-1 * var(--drift)))}
+  76.5%{opacity:1;transform:translateX(var(--drift));animation-timing-function:cubic-bezier(.333333,0,.666667,1)}
+ }
+ @keyframes hold-progress{
+  0%,22%{transform:scaleX(0)}
+  80%,100%{transform:scaleX(1)}
+ }
+ .moving.native-pin #lane-car{
+  animation:var(--roof-ecu,none) 1s step-end,var(--roof-engine,none) 1s step-end,var(--roof-gearbox,none) 1s step-end;
+  animation-timeline:scroll(root block);
+  animation-range:var(--range-ecu),var(--range-engine),var(--range-gearbox);
+ }
+ @keyframes roof-fade{
+  0%,95.4%,100%{opacity:1}
+  4.6%{opacity:0}
+ }
+}
+
+/* The driving distances use the small viewport. Paint down to the bar as mobile chrome retracts. */
+@supports (height:100dvh) {
+ @media(pointer:coarse){
+  .moving .drive-view{height:100lvh;margin-bottom:-100lvh}
+  .moving .stop-screen{height:100dvh;margin-bottom:calc(var(--screen) - 100dvh)}
+ }
+}
+
+/* Round 8: the descent (H) and leave (R) stills. Script sizes and moves them; one uniform scale each. */
+.descent,.leave{display:none}
+.moving .stop :is(.descent,.leave){display:block;position:absolute;left:0;top:0;max-width:none;object-fit:fill;opacity:0;transform-origin:0 0;will-change:transform,opacity}
+
+/* Round 9: light dip across the leave -> lane cut (opacity driven by lane.js on the scroll timeline). */
+.cut-dip{display:none}
+.moving .cut-dip{display:block;position:absolute;left:0;right:0;top:0;height:100%;z-index:-1;background:#07090b;opacity:0;pointer-events:none}
