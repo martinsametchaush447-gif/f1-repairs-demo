@@ -94,12 +94,7 @@
 @media(width < 400px){.quote address br{display:none}}
 .quote a:focus-visible{outline-color:#191b1b}
 .footer{position:relative;background:#191b1b}
-/* Round 9b: the footer is first painted when it enters Chrome's paint area, at the ECU leave on a 390 x 844 phone.
-   Skip-ink made that one paint cost 15-25 ms at 6x CPU (glyph outlines for the underlines); with the 4 px offset the
-   underline already clears the descenders, so it looks the same. */
 .footer a{text-decoration-skip-ink:none}
-/* Round 9b: will-change gives the footer layer an unlimited paint area, so it is painted once at load instead of at
-   the moment it enters the root's paint area (y ~2820 on a 390 x 844 phone, the ECU leave cut). */
 .moving .footer{will-change:transform}
 .illustration-credit{margin-top:12px;color:#c0c1b9}
 .moving .drive-view{position:sticky;top:0;display:block;margin-bottom:calc(-1 * var(--screen));height:var(--screen);overflow:hidden;pointer-events:none;isolation:isolate}
@@ -297,7 +292,6 @@ html:not(.moving) .stop-screen{--phonebar:0px;height:max(500px,calc(var(--screen
  .stop[data-key=gearbox] .part-group{width:min(73vw,45svh);right:-2vw;--lift:22px}
 }
 
-/* The full-screen image can be sampled by the compositor between main-thread callbacks. */
 @supports (animation-timeline: scroll(root block)) and (animation-range: 0px 100px) {
  .moving.native-pin .stop{--part-entry:105%;--menu-entry:-105%;--drift:6px}
  .moving.native-pin .stop[data-key=engine]{--part-entry:-105%;--menu-entry:105%;--drift:-6px}
@@ -331,7 +325,6 @@ html:not(.moving) .stop-screen{--phonebar:0px;height:max(500px,calc(var(--screen
  }
 }
 
-/* The driving distances use the small viewport. Paint down to the bar as mobile chrome retracts. */
 @supports (height:100dvh) {
  @media(pointer:coarse){
   .moving .drive-view{height:100lvh;margin-bottom:-100lvh}
@@ -339,10 +332,8 @@ html:not(.moving) .stop-screen{--phonebar:0px;height:max(500px,calc(var(--screen
  }
 }
 
-/* Round 8: the descent (H) and leave (R) stills. Script sizes and moves them; one uniform scale each. */
 .descent,.leave{display:none}
 .moving .stop :is(.descent,.leave){display:block;position:absolute;left:0;top:0;max-width:none;object-fit:fill;opacity:0;transform-origin:0 0;will-change:transform,opacity}
 
-/* Round 9: light dip across the leave -> lane cut (opacity driven by lane.js on the scroll timeline). */
 .cut-dip{display:none}
 .moving .cut-dip{display:block;position:absolute;left:0;right:0;top:0;height:100%;z-index:-1;background:#07090b;opacity:0;pointer-events:none}

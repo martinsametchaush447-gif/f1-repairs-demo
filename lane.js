@@ -45,7 +45,6 @@
     if (img.complete && img.naturalWidth) loaded();
   }
 
-  // step: 'plate' (landed plate and part) | 'approach' | 'move' (descent and leave, fetched at low priority).
   const ART = {plate:undefined, approach:'.approach-art', move:'.move-art'};
   function prepare(stop, step) {
     stop.steps ||= {};
@@ -83,7 +82,6 @@
     for (const img of plate.querySelectorAll('img')) onDecode(img);
   }
 
-  // Box coordinates use a 400-pixel-wide proof of the selected photograph.
   function projectedCar(img, box, shape) {
     const style = getComputedStyle(img);
     const width = parseFloat(style.width), height = parseFloat(style.height);
@@ -97,26 +95,14 @@
       left, top, width:400*fit, height:400*fit/ratio};
   }
 
-  // Round 8 camera. Each stop is one descending camera told by hard swaps between stills:
-  // lane sprite -> descent H (.046) -> approach A (.10) -> landed K (.16) ... K -> leave R (.84) -> lane (.954).
-  // At every swap the outgoing and incoming car share centre and size (geometric mean of the car box),
-  // with one uniform scale per picture, and every picture covers the stage between mast and floor.
   const SWAP = {descend:.046, approach:.10, land:.16, leave:.84, lane:.954};
-  // A release below this phase stays where it is (see scheduleRest); the lane camera is still at rest there.
   const SETTLE = .03;
-  // Overhead lane zoom at the leave -> lane cut (tiles stay close to native size).
   const LANE_CUT_ZOOM = 1.35;
-  // A passed stop's stage is hidden (.far) once the page is this many screens below its pinned range.
   const FAR = 2;
-  // Lane drift below the settle threshold (a rest there is at most this much enlarged).
   const LANE_DRIFT = .06;
-  // Parked plate push before the leave cut, relative to its rest size. The rear view may start larger than the
-  // parked car (a cut to a closer camera behind it); the smallest ratio that keeps the push under the cap wins.
   const PARK_CAP = 1.3, LEAVE_LARGER = [1.1, 1.25, 1.6, 2];
-  // Light dip at the leave -> lane cut: darkening on the rear-view side and on the lane side, half-width in px of scroll.
   const DIP = {peak:.3, lane:0, half:20};
   const gm = box => Math.sqrt((box[2]-box[0])*(box[3]-box[1]));
-  // A picture model: element of css size unit*(IW,IH) at (left,top); car box centre (bx,by) and size gm, in model units.
   function model(IW, IH, box, unit = 1, left = 0, top = 0) {
     return {IW, IH, bx:(box[0]+box[2])/2, by:(box[1]+box[3])/2, gm:gm(box), w:box[2]-box[0], h:box[3]-box[1], unit, left, top};
   }
@@ -132,7 +118,6 @@
     const cx = Math.min(x1, Math.max(x0, x)), cy = Math.min(y1, Math.max(y0, y));
     return {X:cx-u*m.bx, Y:cy-u*m.by, u, cx, cy, size:u*m.gm};
   }
-  // Smallest common car size at which both pictures can put their car on the same point and still cover.
   function meet(m1, m2, prefer) {
     const ranges = size => {
       const u1 = size/m1.gm, u2 = size/m2.gm, a = xRange(m1,u1), b = xRange(m2,u2), c = yRange(m1,u1), d = yRange(m2,u2);
@@ -149,18 +134,7 @@
     const x = Math.min(x1, Math.max(x0, prefer[0])), y = Math.min(y1, Math.max(y0, prefer[1]));
     return [place(m1,x,y,lo), place(m2,x,y,lo)];
   }
-  // Round 9, landed -> leave: the smallest parked push (at most PARK_CAP x its rest size when possible), the rear
-  // view starting at most 2x larger, and the two cars within 3% of the screen of each other.
-  // Round 9b: the rear view's whole car must also be on screen at the cut (CUT_MARGIN px inside the stage). Round 9's
-  // engine rear view at 390 x 844 started at 2x and was cut by the right edge, because the parked car sits right of
-  // centre and the rear car left of centre in their photographs. Only when no size meets that are the looser passes used.
-  // Where the cap and the whole car cannot both be met (engine on tall phones: the parked car sits high on the right of
-  // its photograph, the rear car low on the left of its own), the parked push may rise to PARK_MAX, never further.
-  // Round 9c: the rear size is sampled finely (REAR_STEPS; 12 steps missed the narrow valid band, so 9b's search fell
-  // back to round 9's rule on tall phones); the parked car is kept inside the stage when that costs a push of at most
-  // PARK_MID; PARK_MAX is 2, so the engine rear view is whole up to 360 x 900 and 375-430 x 940.
   const CUT_MARGIN = 6, PARK_MID = 1.6, PARK_MAX = 2, REAR_STEPS = 120;
-  // alignCameras runs again for every picture that finishes decoding, so the result is kept per geometry.
   const cutMemo = new Map();
   function meetCut(m1, m2, prefer, rest1) {
     const key = JSON.stringify([m1, m2, prefer, rest1, w, mast, floor]);
@@ -169,19 +143,13 @@
   }
   function searchCut(m1, m2, prefer, rest1) {
     const ranges = (m, s) => { const u = Math.max(s/m.gm, coverScale(m)); return [xRange(m,u), yRange(m,u)]; };
-    // Car centres for which the picture covers the stage and the whole car box is inside it. A car wider or taller
-    // than the stage even at the picture's cover size (engine rear view on 360 x 920 and taller) must be centred, so
-    // it overflows both edges equally instead of one edge by a third of the car.
     const shown = (m, s, margin) => { const c = coverScale(m), u = Math.max(s/m.gm, c), [x,y] = ranges(m,s);
       let hw = u*m.w/2 + margin, hh = u*m.h/2 + margin;
       if (hw > w/2 || hh > (floor-mast)/2) {
-        // Too large to be whole: allowed only at the cover size, and only if the car is too large even there.
         if (u > c*1.001) return [[1,0],[1,0]];
         hw = Math.min(hw, w/2); hh = Math.min(hh, (floor-mast)/2);
       }
       return [[Math.max(x[0], hw), Math.min(x[1], w-hw)], [Math.max(y[0], mast+hh), Math.min(y[1], floor-hh)]]; };
-    // whole: 2 = parked and rear car whole, 1 = rear car whole, 0 = neither tested.
-    // The parked car only has to stay inside the stage (it is already on screen); the rear car keeps CUT_MARGIN.
     const park = (s, whole) => whole > 1 ? shown(m1,s,0) : ranges(m1,s);
     const rear = (s, whole) => whole ? shown(m2,s,CUT_MARGIN) : ranges(m2,s);
     const fits = (s1, s2, tol, whole) => { const a = park(s1, whole), b = rear(s2, whole);
@@ -192,10 +160,6 @@
     const steps = (lo, hi, n) => Array.from({length:n+1}, (_, i) => lo + (hi-lo)*i/n);
     const tight = [.03*w, .03*(floor-mast)], loose = [.04*w, .04*(floor-mast)], wide = [.049*w, .049*(floor-mast)];
     const last = [LEAVE_LARGER.at(-1)];
-    // Passes in order (tolerance, whole cars, largest parked size, rear ratios tried): both cars whole with the cars
-    // within 3%, then 4% (check.py's car-jump limit is 5%), under PARK_CAP and preferring the smallest ratio; both whole
-    // with the push up to PARK_MID; only the rear car whole under PARK_CAP; then the smallest push up to PARK_MAX (both
-    // whole, then the rear car whole); last round 9's rule without the whole-car test.
     const passes = [[tight, 2, cap, LEAVE_LARGER], [loose, 2, cap, LEAVE_LARGER], [loose, 2, mid, last],
       [tight, 1, cap, LEAVE_LARGER], [loose, 1, cap, LEAVE_LARGER], [loose, 2, max, last], [loose, 1, max, last],
       [wide, 1, max, last],
@@ -203,16 +167,12 @@
     let best = null, tol = tight, whole = 0;
     search: for (const [t, wh, top, limits] of passes) for (const limit of limits) {
       if (top < low1) continue;
-      // Prefer the smallest rear size at least as large as the parked car, else the largest smaller one (>= 0.85x).
-      // Round 9c: the band of rear sizes that is both whole and within tolerance can be narrower than 1/12 of the
-      // range (engine on tall phones), so the rear size is sampled finely; the result is memoised per geometry.
       const rearSizes = s1 => steps(Math.max(low2, .85*s1), Math.max(low2, s1*limit), REAR_STEPS);
       const sizes = s1 => rearSizes(s1).filter(s2 => fits(s1, s2, t, wh));
       const any = s1 => rearSizes(s1).some(s2 => fits(s1, s2, t, wh));
       const grid = steps(low1, top, 12);
       const i = grid.findIndex(any);
       if (i < 0) continue;
-      // Narrow the smallest parked size between the last grid step that failed and the first that works.
       let lo = grid[Math.max(0, i-1)], hi = grid[i];
       for (let k = 0; i > 0 && k < 12; k++) { const mid = (lo+hi)/2; if (any(mid)) hi = mid; else lo = mid; }
       const found = sizes(hi);
@@ -230,7 +190,6 @@
   const shift = (m, pl) => 'translate(' + (pl.X-m.left) + 'px,' + (pl.Y-m.top) + 'px) scale(' + pl.u/m.unit + ')';
   const variantOf = img => img?.currentSrc.match(/-(compact|p|l)\.webp$/)?.[1] || (desktop.matches ? 'l' : 'p');
 
-  // Decode-independent geometry: the sprite's car on screen and the two lane-side swaps.
   function moveGeometry(stop, held) {
     const boxes = carBoxes[stop.el.dataset.key], shape = desktop.matches ? 'l' : 'p';
     const tall = shape === 'l' ? 225 : 400*1920/1080;
@@ -244,30 +203,18 @@
     const make = box => { const m = model(400, tall, box); m.unit = coverScale(m); return m; };
     const H = make(boxes[shape].descent), R = make(boxes[shape].leave);
     const enter = place(H, sprite.x, sprite.y, 0), exit = place(R, sprite.x, sprite.y, 0);
-    // The lane camera zooms and pans so the sprite arrives exactly on the still's car (ease-in descent).
-    // key: [p, zoom, tx, ty, e]; e is the pan fraction and the shade.
     const keys = [];
-    // Round 9c: the camera box (overflow hidden) must cover the stage both ways. Only the sideways pan was clamped,
-    // and with the cut zoom at 1.35x the vertical pan left a dark band under the header on desktop.
     const panX = (Z, x) => Math.min(0, Math.max(w - Z*w, x - Z*sprite.x));
     const panY = (Z, y) => Math.min(mast, Math.max(floor - Z*viewHeight, y - Z*sprite.y));
     const lens = (p, Z, e, target) => {
       const qx = sprite.x + (target.cx - sprite.x)*e, qy = sprite.y + (target.cy - sprite.y)*e;
       keys.push([p, Z, panX(Z, qx), panY(Z, qy), e]);
     };
-    // Round 9: below the settle threshold (phase .03), where a released wheel or finger rests, the lane only
-    // drifts in by LANE_DRIFT around the car (so the picture never stands still while the page scrolls); the
-    // real push to the still runs over .03-.046 and is never a resting frame.
     const at = t => SETTLE + (SWAP.descend - SETTLE)*t;
     const push = (t, target) => { const e = t*t; return [(1+LANE_DRIFT) + (target.size/sprite.size - 1 - LANE_DRIFT)*e, e]; };
     lens(0, 1, 0, enter);
     lens(SETTLE, 1+LANE_DRIFT, 0, enter);
     for (const t of [.35,.6,.8,.92,1]) lens(at(t), ...push(t, enter), enter);
-    // Leaving, the cut to the overhead camera is a camera cut: the lane is still almost at normal size, so its car
-    // is small and the change of heading reads as a new camera, not the car turning round.
-    // The lane must still cover the screen, so where its pan is limited the zoom rises just enough to keep the
-    // overhead car within 3% of the screen width of the rear view's car.
-    // Round 9c: the same for the vertical pan (desktop: the rear car sits lower than the lane car's 0.4 h).
     const landX = Z => panX(Z, exit.cx) + Z*sprite.x, landY = Z => panY(Z, exit.cy) + Z*sprite.y;
     const off = Z => Math.abs(landX(Z) - exit.cx) > .03*w || Math.abs(landY(Z) - exit.cy) > .03*(floor-mast);
     let cutZoom = Math.min(LANE_CUT_ZOOM, exit.size/sprite.size);
@@ -294,7 +241,6 @@
     stop.cameraTracks = [];
     const A = stop.approach, K = stop.landed, D = stop.descent, R = stop.leave;
     const boxes = carBoxes[stop.el.dataset.key], shape = variantOf(A), kShape = variantOf(K);
-    // Measure both CSS crops together before sizing either photograph.
     for (const img of [A,K]) for (const prop of ['width','height','left','top']) img.style.removeProperty(prop);
     const a = projectedCar(A, boxes[shape].approach, shape), k = projectedCar(K, boxes[kShape].landed, kShape);
     for (const [img,rect] of [[A,a],[K,k]]) Object.assign(img.style,{
@@ -307,7 +253,6 @@
     const cap = 1.3 * (shape === 'l' ? 1920 : 1080) / (400*a.fit*devicePixelRatio);
     const centreZoom = (rect, z) => 'translate(' + (1-z)*rect.width/2 + 'px,' +
       (1-z)*rect.height/2 + 'px) scale(' + z + ')';
-    // Approach to landed: align the cars first, then fit the stage inside the area shared by both photographs.
     const overlap = (ac, kc, ratio, aSize, kSize) => [
       Math.max(0, ac-kc*ratio), Math.min(aSize, ac+(kSize-kc)*ratio)
     ];
@@ -322,10 +267,8 @@
     const landCut = 'translate(' + (targetX-k.left-k.cx*landedZoom) + 'px,' +
       (targetY-k.top-k.cy*landedZoom) + 'px) scale(' + landedZoom + ')';
     const aCut = 'translate('+(originX-a.left)+'px,'+(originY-a.top)+'px) scale('+cutZoom+')';
-    // Descent to approach: the smallest shared car size, met as close as possible to the approach's cut position.
     const am = rectModel(a), km = rectModel(k);
     const [hMid, aMid] = meet(hm, am, [targetX, targetY]);
-    // Landed to leave: the landed view rises a little, then the rear view takes over on the same car.
     const rest = w < 900 ? 1.016 : 1;
     const kRest = {X:k.left+(1-rest)*k.width/2, Y:k.top+(1-rest)*k.height/2, u:rest};
     const [kOut, rOut] = meetCut(km, rm, [kRest.X+rest*k.cx, kRest.Y+rest*k.cy], rest);
@@ -344,11 +287,9 @@
       }
       stop.cameraTracks.push(anim);
     }
-    // Repeated offsets make each swap atomic in both renderers, including on a held frame.
     const present = {H:stop.el.classList.contains('has-descent'), A:stop.el.classList.contains('has-approach'),
       K:stop.el.classList.contains('has-landed'), R:stop.el.classList.contains('has-leave')};
     const spans = {H:[],A:[],K:[],R:[]};
-    // A picture that has not decoded yet hands its interval to its nearest decoded neighbour.
     for (const [lo,hi,order] of [[SWAP.descend,SWAP.approach,'HAKR'],[SWAP.approach,SWAP.land,'AHKR'],
       [SWAP.land,SWAP.leave,'KARH'],[SWAP.leave,SWAP.lane,'RKAH']]) {
       const who = [...order].find(n => present[n]);
@@ -379,7 +320,6 @@
       const start = shift(rm, rOut), end = shift(rm, exit);
       track(R,[[0,{transform:start}],[SWAP.leave,{transform:start}],[SWAP.lane,{transform:end}],[1,{transform:end}]]);
     }
-    // Round 9: a short light dip on the last rear-view frames before the leave -> lane cut (one or two frames at a normal scroll).
     let dip = stop.screen.querySelector('.cut-dip');
     if (!dip) {
       dip = stop.screen.appendChild(document.createElement('i'));
@@ -387,8 +327,6 @@
     }
     Object.assign(dip.style, {top:mast+'px', height:(floor-mast)+'px'});
     const half = DIP.half/stop.range;
-    // Only the bright rear view darkens: the overhead lane is already much darker (Y 40-45 against 60-85), and
-    // dimming it too took the first lane frame below 60% of the hand-off's light in check.py's desktop recording.
     track(dip,[[0,{opacity:0}],[SWAP.lane-half,{opacity:0}],[SWAP.lane,{opacity:DIP.peak}],[SWAP.lane,{opacity:DIP.lane}],
       [SWAP.lane+half,{opacity:0}],[1,{opacity:0}]]);
     if (cap < 1.065) {
@@ -437,7 +375,6 @@
     document.documentElement.classList.toggle('native-pin', nativePlate);
     plates.forEach((plate, i) => {
       plate.style.top = offsets[i] + 'px';
-      // Round 9: overlap the next tile by 2 px; at 0.25 px the scaled lane showed a dark line at the join.
       plate.style.height = (route[i].height * unit + 2) + 'px';
     });
     if (scrollTrack) {
@@ -445,7 +382,6 @@
       const lanes = [], zooms = [], shades = [];
       let held = 0;
       const lane = (y, distance) => lanes.push({offset:y/lastScroll, transform:'translateY(' + (-distance) + 'px)'});
-      // Translate around the parked car so the compositor only has to animate a transform.
       camera.style.transformOrigin='0 0';
       const lens = (y, [Z,tx,ty,shade]) => {
         zooms.push({offset:y/lastScroll,transform:'translate3d('+tx+'px,'+ty+'px,0) scale('+Z+')'});
@@ -487,7 +423,6 @@
   }
 
   function position(distance) {
-    // Sample the continuous route on both sides of the car, including across tile joins.
     const before = Math.max(0, distance - 60 * unit);
     const after = Math.min(park, distance + 60 * unit);
     return {x:laneX(distance), angle:-Math.atan2(laneX(after) - laneX(before), after - before)};
@@ -534,13 +469,6 @@
         progress = elapsed / stop.range;
       }
     }
-    // Round 9b: a stop left more than a screen behind hides its stage (lane.css .far; its menu stays visible to
-    // keyboard focus, at opacity 0). The stage's pictures (opacity 0, held transforms)
-    // otherwise stayed in the compositor's tile set, and near the end of the page at 6x CPU the GPU spent about 90% of
-    // its time re-rastering the ECU and engine pictures, which delayed frames by 48-55 ms. Stops ahead stay visible:
-    // hiding them too moved a 48-66 ms raster burst to the moment each was shown again.
-    // Round 9c: hidden one screen later and shown again two screens below its range, a screen before it re-enters
-    // the view, so scrolling back up no longer rasters it on screen (36-73 ms gaps at 6x CPU in REVIEW-8).
     for (const stop of stops) {
       const far = stop !== stops.at(-1) && y > stop.start + stop.range + FAR*h;
       if (far !== stop.far) { stop.el.classList.toggle('far', far); stop.far = far; }
@@ -575,12 +503,10 @@
       lastTarget = shown = at;
       return;
     }
-    // On short desktop pages the last few metres of the drive coincide with the footer entering.
     const worldScroll = distance + y - scroll;
     const parking = ramp(worldScroll + .4 * h, offsets.at(-1), parkingEnd);
     const target = Math.min(park, worldScroll + .4 * h + (park - parkingEnd) * parking);
     const previousDistance = shown, gap = target - shown;
-    // The camera tracks native scrolling; limit suspension lag to eight pixels on a fast flick.
     shown = resized || !Number.isFinite(shown) || current ? target
       : target - Math.sign(gap) * Math.min(8, Math.abs(gap) * Math.exp(-Math.min(90, time - lastTime) / 32));
     if (Math.abs(target - shown) < .08) shown = target;
@@ -645,9 +571,6 @@
     requestAnimationFrame(() => requestAnimationFrame(() => idle(() => {
       if (!moving) return;
       performance.mark('journey-images');
-      // One task per stop (plate and part, its lane tile, approach, then descent and leave at low priority), then
-      // the cards and gate tiles. Round 9 tried every plate first across the page: the extra decodes landing
-      // together cost 60-160 ms callback gaps on the first screen at 6x CPU, so the per-stop order stays.
       const queue = [
         ...stops.map((stop, k) => () => {
           prepare(stop, 'plate'); preparePlate(k+1); prepare(stop, 'approach'); prepare(stop, 'move');
@@ -721,7 +644,6 @@
   });
   addEventListener('scroll', followScroll, {passive:true});
 
-  // A released thumb settles on a complete camera view. New input takes control immediately.
   let touching = false, manual = false, settling = 0, restTimer = 0, direction = 0, inputY;
   function takeControl(event) {
     cancelAnimationFrame(settling);
@@ -731,7 +653,6 @@
       direction = 0;
     }
     manual = event.type !== 'keydown' && event.type !== 'pointerdown';
-    // A passive wheel listener can run after the compositor has already applied this delta.
     if (event.type === 'wheel' && event.deltaY && !event.ctrlKey) {
       direction = Math.sign(event.deltaY);
       scheduleRest();
@@ -758,13 +679,11 @@
       const from = scrollY, p = (from - active.start) / active.range;
       const phase = Math.min(p, 1 - p);
       const entering = (p < .5) === (direction > 0);
-      // Round 8: the lane zooms hard in the last part of the descent, so a release there also completes the move.
-      if (phase < SETTLE || phase >= (entering ? .27 : .2305)) return; // 9d: leave completes up to menu 99% in
+      if (phase < SETTLE || phase >= (entering ? .27 : .2305)) return;
       const end = entering ? .27 : 0;
       const to = Math.round(active.start + (p < .5 ? end : 1-end)*active.range);
       if (Math.sign(to-from) !== direction) return;
       const start = performance.now();
-      // Round 9: the settle takes longer for a longer distance, so each picture it passes is seen.
       const duration = Math.min(900, 300 + 1.4*Math.abs(to-from));
       let previous = from;
       function settle(now) {
@@ -788,8 +707,5 @@
   new ResizeObserver(([entry]) => {
     if (entry.contentRect.width !== w || entry.contentRect.height !== viewHeight) resize();
   }).observe(view);
-  // ?debug exposes the camera geometry for the checks; nothing is printed on the page.
-  if (location.search.includes('debug')) window.F1 = {dbg:() => stops.map(stop => ({key:stop.el.dataset.key,
-    start:stop.start, range:stop.range, move:stop.move, swaps:stop.swaps, models:stop.models}))};
   motion();
 })();

@@ -106,9 +106,6 @@ img{display:block}
  .bar-actions a,.button{transition:none}
  .bar-actions a:active,.button:active{transform:none}
 }
-/* Round 9d: the inner pages wear the home page's look (REVIEW-9 should-fix 9): the same header bar with the red-ruled
-   wordmark, Barlow Condensed capitals for headings, the home's charcoal / cream / signal red (60 / 30 / 10), 4-6 px
-   corners and the home's rail. Markup and words are unchanged (check.py hashes the inner pages), so this is CSS only. */
 @font-face{font-family:Barlow Condensed;src:url("/assets/heading.woff2") format("woff2");font-style:normal;font-weight:800;font-display:swap}
 .inner{--red:#c8102e;--cream:#f4f1e9;--card-border:#d8d4c8;--rail:clamp(16px,4.6vw,40px);--mast:48px;background:#191b1b}
 .inner .mast{position:sticky;top:0;z-index:9;width:100%;height:calc(var(--mast) + env(safe-area-inset-top));padding:env(safe-area-inset-top) var(--rail) 0;background:#191b1b;border-bottom:1px solid #ffffff16;display:flex;align-items:center;justify-content:space-between}
