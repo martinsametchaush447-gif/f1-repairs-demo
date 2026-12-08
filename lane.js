@@ -1,4 +1,18 @@
 (() => {
+  if (window.F1LANE === -1) return;
+  let broken = false, failHook = null;
+  const fail = () => {
+    if (broken) return;
+    broken = true;
+    try { failHook?.(); } catch (error) {}
+    document.documentElement.classList.remove('moving');
+    window.F1LANE = 0;
+    window.F1OFF?.();
+  };
+  addEventListener('error', event => { if (/\/lane\.js/.test(event.filename || '')) fail(); });
+  try { boot(); window.F1LANE = 1; } catch (error) { fail(); }
+  function boot() {
+  failHook = () => motion();
   const journey = document.querySelector('#journey');
   const view = journey.querySelector('.drive-view');
   const camera = view.querySelector('.road-camera');
@@ -11,7 +25,7 @@
   const plateState = plates.map(() => null);
   const stops = [...journey.querySelectorAll('.stop')].map(el => ({
     el, screen: el.querySelector('.stop-screen'), menu: el.querySelector('.menu'),
-    meter: el.querySelector('.meter i')
+    meter: el.querySelector('.meter i'), studio: makeStudio(el.querySelector('.studio'))
   }));
   const paths = JSON.parse(document.querySelector('#drive-paths').textContent);
   const carBoxes = JSON.parse(document.querySelector('#car-boxes').textContent);
@@ -27,7 +41,167 @@
   let frame = 0, dirty = true, moving = false, lastY = NaN, shown = NaN;
   let followUntil = 0, paintedY = NaN, lastTarget = NaN;
   let h, viewHeight, w, verge, limit, unit, offsets, route, park, parkingEnd, active, fallbackObserver;
-  let mast, floor, lastScroll;
+  let mast, floor, lastScroll, carTrack;
+  const XF = .016, DIP = .34;
+  const legend = matchMedia('(max-width:899.98px), (max-height:520px) and (orientation:landscape)');
+  const short = matchMedia('(min-width:600px) and (max-height:520px) and (orientation:landscape)');
+  let scrolledAt = 0;
+  const at = (stop, q) => q*stop.base + (q > .5 ? stop.studio.span : 0);
+  function qOf(stop, px) {
+    const mid = .5*stop.base;
+    if (px <= mid) return px/stop.base;
+    if (px < mid + stop.studio.span) return .5;
+    return (px - stop.studio.span)/stop.base;
+  }
+
+  function makeStudio(el) {
+    if (!el) return {span:0};
+    const data = JSON.parse(el.querySelector('.studio-data').textContent);
+    return {el, data, span:0, canvas:el.querySelector('.studio-film'), copy:el.querySelector('.studio-copy'), labels:[...el.querySelectorAll('.studio-labels li')],
+      key:el.dataset.chapter, frames:[], cur:NaN, drawn:-1, variant:null, loading:false, labelled:false, actionable:false};
+  }
+  function studioWindow(stop) {
+    const s0 = .5*stop.base, s1 = s0 + stop.studio.span;
+    return {s0, s1, inA:s0 - .12*h, inB:s0 + .2*h, outA:s1 - .2*h, outB:s1 + .12*h,
+      t0:s0 + .28*h, t1:s1 - .5*h};
+  }
+  function loadStudio(stop) {
+    const st = stop.studio, v = desktop.matches ? 'd' : 'p';
+    if (!st.el || (st.loading && st.variant === v)) return;
+    st.frames.forEach(f => f?.close?.());
+    st.frames = []; st.variant = v; st.loading = true; st.drawn = -1;
+    const n = st.data[v].frames, order = [0, n-1];
+    for (let i = 1; i < n-1; i++) order.push(i);
+    const load = async i => {
+      const url = '/film/studio/' + st.key + '/' + v + '-' + String(i).padStart(2, '0') + '.webp';
+      try {
+        const blob = await (await fetch(url)).blob();
+        const bitmap = await createImageBitmap(blob);
+        if (st.variant !== v) { bitmap.close(); return; }
+        st.frames[i] = bitmap;
+        if (i === 0 && st.drawn < 0 && st.ctx) drawStudio(stop, -1e9);
+        if (active === stop) wake();
+      } catch (error) { st.failed = true; }
+    };
+    (async () => { for (let k = 0; k < order.length; k += 2) { await Promise.all(order.slice(k, k+2).map(load)); await new Promise(r => setTimeout(r, 30)); } })();
+  }
+  function dropStudio(stop) {
+    const st = stop.studio;
+    if (!st.el || !st.loading) return;
+    st.frames.forEach(f => f?.close?.());
+    st.frames = []; st.loading = false; st.variant = null; st.drawn = -1; st.cur = NaN;
+  }
+  function sizeStudio(stop) {
+    const st = stop.studio;
+    if (!st.el) return;
+    const W = w, H = floor - mast, r = Math.min(2, devicePixelRatio || 1);
+    st.W = W; st.H = H;
+    st.canvas.width = Math.round(W*r); st.canvas.height = Math.round(H*r);
+    st.ctx = st.canvas.getContext('2d', {alpha:false});
+    st.ctx.fillStyle = '#000'; st.ctx.fillRect(0, 0, st.canvas.width, st.canvas.height);
+    st.ratio = r; st.drawn = -1;
+    const copy = st.el.querySelector('.studio-copy');
+    st.textTop = copy.offsetTop + parseFloat(getComputedStyle(copy).paddingTop);
+    st.limit = desktop.matches ? H - 12 : Math.max(H*.42, st.textTop - 16);
+  }
+  function paintStudio(st, v, i, band, clip) {
+    const [iw, ih] = st.data[v].size, rect = !desktop.matches && st.data[v].rect;
+    let fit = short.matches ? Math.min(Math.max(st.W/iw, st.H/ih), st.H/(.86*ih)) : Math.max(st.W/iw, st.H/ih);
+    const srect = short.matches && st.data[v].rect;
+    if (rect) fit = Math.min(fit, (st.limit - 22)/((rect[3] - rect[1])*ih), .98*st.W/((rect[2] - rect[0])*iw));
+    if (srect) fit = Math.min(fit, (st.H - 28)/((srect[3] - srect[1])*ih));
+    const dw = iw*fit, dh = ih*fit;
+    const ox = rect ? st.W/2 - (rect[0] + rect[2])/2*dw : dw < st.W ? st.W - dw : (st.W - dw)/2;
+    const oy = rect ? 6 + (st.limit - 22 - (rect[3] - rect[1])*dh)/2 - rect[1]*dh
+      : srect ? 20 + (st.H - 28 - (srect[3] - srect[1])*dh)/2 - srect[1]*dh : (st.H - dh)/2;
+    st.ctx.setTransform(st.ratio, 0, 0, st.ratio, 0, 0);
+    st.ctx.globalCompositeOperation = 'source-over';
+    if (clip) { const c0 = Math.floor(clip[0]), c1 = Math.ceil(clip[1]); st.ctx.save(); st.ctx.beginPath(); st.ctx.rect(c0, 0, c1 - c0, st.H); st.ctx.clip(); }
+    if (rect || srect || dw < st.W || dh < st.H) { st.ctx.fillStyle = '#000'; st.ctx.fillRect(0, 0, st.W, st.H); }
+    st.ctx.drawImage(st.frames[i], ox, oy, dw, dh);
+    if (band !== undefined) {
+      const bw = .32*st.W, x = -bw + band*(st.W + bw), g = st.ctx.createLinearGradient(x, 0, x + bw, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,238,215,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      st.ctx.globalCompositeOperation = 'overlay';
+      st.ctx.fillStyle = g; st.ctx.fillRect(Math.max(0, x), 0, bw, st.H);
+      st.ctx.globalCompositeOperation = 'source-over';
+    }
+    if (clip) st.ctx.restore();
+    if (st.drawn !== i) {
+      const spots = st.data[v].labels[i];
+      const pts = st.labels.map(li => { const [fx, fy] = spots[li.dataset.k];
+        return [Math.min(st.W - 12, Math.max(12, ox + fx*dw)), Math.min(st.limit || st.H - 12, Math.max(12, oy + fy*dh))]; });
+      if (legend.matches) for (let pass = 0; pass < 8; pass++) for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) {
+        const dx = pts[b][0] - pts[a][0], dy = pts[b][1] - pts[a][1], d = Math.hypot(dx, dy) || 1, gap = 28 - d;
+        if (gap <= 0) continue;
+        const ux = dx/d, uy = dy/d;
+        pts[a][0] -= ux*gap/2; pts[a][1] -= uy*gap/2; pts[b][0] += ux*gap/2; pts[b][1] += uy*gap/2;
+      }
+      for (const p of pts) { p[0] = Math.min(st.W - 12, Math.max(12, p[0])); p[1] = Math.min(st.limit || st.H - 12, Math.max(12, p[1])); }
+      for (const [n, li] of st.labels.entries()) {
+        const [lx, ly] = pts[n];
+        li.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)';
+        if (legend.matches) continue;
+        const room = (li.firstChild.offsetWidth || 120) + 24, forced = st.data[v].side?.[li.dataset.k];
+        const side = forced || (lx < room ? 'r' : lx > st.W - room ? 'l' : (lx < st.W*.5 ? 'l' : 'r'));
+        if (li.dataset.side !== side) { li.dataset.side = side; li.dataset.dside = side; }
+        const lead = st.data[v].lead?.[li.dataset.k], px = lead ? Math.round(lead*dw) + 'px' : '';
+        if (li.style.getPropertyValue('--lead') !== px) li.style.setProperty('--lead', px);
+        const rise = st.data[v].rise?.[li.dataset.k], rpx = rise ? Math.round(rise*dh) + 'px' : '';
+        if (li.style.getPropertyValue('--rise') !== rpx) { if (rpx) li.style.setProperty('--rise', rpx); else li.style.removeProperty('--rise'); }
+      }
+    }
+    st.drawn = i;
+  }
+  function sweep(stop) {
+    const st = stop.studio, start = performance.now() + 600;
+    st.sweeping = true;
+    function tick(now) {
+      if (!moving || !st.actionable || active !== stop || st.drawn < 0 || !st.frames[st.drawn] || document.hidden) {
+        if (st.drawn >= 0 && st.frames[st.drawn]) paintStudio(st, st.variant, st.drawn);
+        st.sweeping = false; return;
+      }
+      const resting = now - scrolledAt > 260;
+      const phase = ((now - start) % 5500) / 5500, on = resting && now > start && phase < .6;
+      const bw = .32*st.W, x = on ? -bw + phase/.6*(st.W + bw) : null;
+      const span = [x, st.lastX].filter(v => v !== null && v !== undefined);
+      if (span.length) {
+        const clip = [Math.max(0, Math.min(...span) - 2), Math.min(st.W, Math.max(...span) + bw + 2)];
+        paintStudio(st, st.variant, st.drawn, on ? phase/.6 : undefined, clip);
+      }
+      st.lastX = x;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+  function drawStudio(stop, px) {
+    const st = stop.studio;
+    if (!st.el || !st.ctx) return false;
+    const win = studioWindow(stop), v = st.variant || (desktop.matches ? 'd' : 'p');
+    const n = st.data[v].frames, t = clamp((px - win.t0)/(win.t1 - win.t0));
+    const target = t*(n-1);
+    if (!Number.isFinite(st.cur)) st.cur = target;
+    st.cur += (target - st.cur)*.35;
+    if (Math.abs(target - st.cur) < .02) st.cur = target;
+    let i = Math.round(st.cur);
+    if (!st.frames[i]) {
+      let best = -1;
+      for (let k = 0; k < n; k++) if (st.frames[k] && (best < 0 || Math.abs(k - i) < Math.abs(best - i))) best = k;
+      i = best;
+    }
+    if (i >= 0 && i !== st.drawn) paintStudio(st, v, i);
+    const labelled = t > .9;
+    if (labelled !== st.labelled) {
+      st.el.classList.toggle('labelled', labelled); st.labelled = labelled;
+    }
+    const actionable = px > win.inB && px < win.outA;
+    if (actionable !== st.actionable) {
+      st.el.classList.toggle('actionable', actionable); st.actionable = actionable;
+      stop.menu.inert = actionable;
+      if (actionable && !st.sweeping) sweep(stop);
+    }
+    return st.cur !== target;
+  }
 
   function materialize(host, selector = 'template:not(.approach-art):not(.move-art)', priority) {
     const template = host.querySelector(selector);
@@ -44,7 +218,6 @@
     img.addEventListener('load', loaded);
     if (img.complete && img.naturalWidth) loaded();
   }
-
   const ART = {plate:undefined, approach:'.approach-art', move:'.move-art'};
   function prepare(stop, step) {
     stop.steps ||= {};
@@ -56,17 +229,15 @@
     stop.approach = stop.screen.querySelector('.approach');
     stop.descent = stop.screen.querySelector('.descent');
     stop.leave = stop.screen.querySelector('.leave');
-    stop.part = stop.screen.querySelector('.part-group');
     for (const img of stop.screen.querySelectorAll('img')) {
       if (known.has(img)) continue;
       onDecode(img, () => {
-        if (img.classList.contains('part')) img.classList.add('decoded');
         if ([stop.landed, stop.approach, stop.descent, stop.leave].includes(img)) {
           stop.el.classList.add('has-' + img.className);
           stop.el.classList.add('prepared');
-          car.style.setProperty('--roof-' + stop.el.dataset.key, 'roof-fade');
           img.parentElement.classList.add('decoded');
-          if (moving && stop.range) alignCameras(stop);
+          img.dataset.ready = 1;
+          requestAlign(stop);
         }
         if (!nativePlate && active === stop) invalidate();
       });
@@ -79,9 +250,13 @@
     const plate = plates[i];
     materialize(plate);
     plateState[i] = true;
+    if (LEAF.has(plate.dataset.plate)) {
+      const leaf = plate.appendChild(document.createElement('i'));
+      leaf.className = 'leaf-drift'; leaf.dataset.tile = plate.dataset.plate.toLowerCase();
+      viewWatch?.observe(plate);
+    }
     for (const img of plate.querySelectorAll('img')) onDecode(img);
   }
-
   function projectedCar(img, box, shape) {
     const style = getComputedStyle(img);
     const width = parseFloat(style.width), height = parseFloat(style.height);
@@ -94,14 +269,27 @@
     return {cx, cy, w:(box[2]-box[0])*fit, h:(box[3]-box[1])*fit, fit,
       left, top, width:400*fit, height:400*fit/ratio};
   }
-
+  function clearMast(r) {
+    const pad = 6 + .04*r.h, carTop = () => r.top + r.cy - r.h/2, cropped = r.cy - r.h/2 < .02*r.height;
+    let need = mast + pad - carTop();
+    if (need <= 0) return r;
+    const move = Math.min(need, Math.max(0, mast - r.top));
+    r.top += move; need -= move;
+    if (need > .5 && !cropped) {
+      const base = r.top + r.cy + r.h/2, room = Math.max(1, base - mast - pad), z = Math.min(1, room / r.h);
+      const ox = r.left + r.cx;
+      for (const k of ['cx','cy','w','h','width','height','fit']) r[k] *= z;
+      r.left = ox - r.cx; r.top = base - r.cy - r.h/2;
+    }
+    return r;
+  }
   const SWAP = {descend:.046, approach:.10, land:.16, leave:.84, lane:.954};
   const SETTLE = .03;
   const LANE_CUT_ZOOM = 1.35;
   const FAR = 2;
+  const LEAF = new Set(['TOP', 'T1', 'T2', 'T3']);
   const LANE_DRIFT = .06;
   const PARK_CAP = 1.3, LEAVE_LARGER = [1.1, 1.25, 1.6, 2];
-  const DIP = {peak:.3, lane:0, half:20};
   const gm = box => Math.sqrt((box[2]-box[0])*(box[3]-box[1]));
   function model(IW, IH, box, unit = 1, left = 0, top = 0) {
     return {IW, IH, bx:(box[0]+box[2])/2, by:(box[1]+box[3])/2, gm:gm(box), w:box[2]-box[0], h:box[3]-box[1], unit, left, top};
@@ -136,8 +324,9 @@
   }
   const CUT_MARGIN = 6, PARK_MID = 1.6, PARK_MAX = 2, REAR_STEPS = 120;
   const cutMemo = new Map();
+  const cutKey = (m1, m2, prefer, rest1) => JSON.stringify([m1, m2, prefer, rest1, w, mast, floor]);
   function meetCut(m1, m2, prefer, rest1) {
-    const key = JSON.stringify([m1, m2, prefer, rest1, w, mast, floor]);
+    const key = cutKey(m1, m2, prefer, rest1);
     if (!cutMemo.has(key)) cutMemo.set(key, searchCut(m1, m2, prefer, rest1));
     return cutMemo.get(key);
   }
@@ -152,9 +341,11 @@
       return [[Math.max(x[0], hw), Math.min(x[1], w-hw)], [Math.max(y[0], mast+hh), Math.min(y[1], floor-hh)]]; };
     const park = (s, whole) => whole > 1 ? shown(m1,s,0) : ranges(m1,s);
     const rear = (s, whole) => whole ? shown(m2,s,CUT_MARGIN) : ranges(m2,s);
-    const fits = (s1, s2, tol, whole) => { const a = park(s1, whole), b = rear(s2, whole);
-      return [0,1].every(i => a[i][0] <= a[i][1] && b[i][0] <= b[i][1] &&
-        Math.max(a[i][0],b[i][0]) - Math.min(a[i][1],b[i][1]) <= tol[i]); };
+    const okA = a => a[0][0] <= a[0][1] && a[1][0] <= a[1][1];
+    const fitsA = (a, s2, tol, whole) => { const b = rear(s2, whole);
+      return b[0][0] <= b[0][1] && b[1][0] <= b[1][1] &&
+        Math.max(a[0][0],b[0][0]) - Math.min(a[0][1],b[0][1]) <= tol[0] &&
+        Math.max(a[1][0],b[1][0]) - Math.min(a[1][1],b[1][1]) <= tol[1]; };
     const low1 = coverScale(m1)*m1.gm, low2 = coverScale(m2)*m2.gm, cap = PARK_CAP*rest1*m1.gm,
       mid = PARK_MID*rest1*m1.gm, max = PARK_MAX*rest1*m1.gm;
     const steps = (lo, hi, n) => Array.from({length:n+1}, (_, i) => lo + (hi-lo)*i/n);
@@ -168,8 +359,8 @@
     search: for (const [t, wh, top, limits] of passes) for (const limit of limits) {
       if (top < low1) continue;
       const rearSizes = s1 => steps(Math.max(low2, .85*s1), Math.max(low2, s1*limit), REAR_STEPS);
-      const sizes = s1 => rearSizes(s1).filter(s2 => fits(s1, s2, t, wh));
-      const any = s1 => rearSizes(s1).some(s2 => fits(s1, s2, t, wh));
+      const sizes = s1 => { const a = park(s1, wh); return okA(a) ? rearSizes(s1).filter(s2 => fitsA(a, s2, t, wh)) : []; };
+      const any = s1 => { const a = park(s1, wh); return okA(a) && rearSizes(s1).some(s2 => fitsA(a, s2, t, wh)); };
       const grid = steps(low1, top, 12);
       const i = grid.findIndex(any);
       if (i < 0) continue;
@@ -189,7 +380,6 @@
   }
   const shift = (m, pl) => 'translate(' + (pl.X-m.left) + 'px,' + (pl.Y-m.top) + 'px) scale(' + pl.u/m.unit + ')';
   const variantOf = img => img?.currentSrc.match(/-(compact|p|l)\.webp$/)?.[1] || (desktop.matches ? 'l' : 'p');
-
   function moveGeometry(stop, held) {
     const boxes = carBoxes[stop.el.dataset.key], shape = desktop.matches ? 'l' : 'p';
     const tall = shape === 'l' ? 225 : 400*1920/1080;
@@ -234,15 +424,36 @@
     const t = clamp((p-p0)/((p1-p0) || 1));
     return a.map((v,j) => v + (b[j]-v)*t);
   }
-
-  function alignCameras(stop) {
+  const nearStop = stop => scrollY > stop.start - 1.3*h && scrollY < stop.start + stop.range + h;
+  function requestAlign(stop) {
+    if (!moving || !stop.range) return;
+    if (nearStop(stop)) { stop.alignWanted = false; alignCameras(stop); return; }
+    const layers = [stop.landed, stop.approach, stop.descent, stop.leave].filter(Boolean);
+    if (!stop.steps?.move || !layers.every(img => img.dataset.ready)) { stop.alignWanted = true; return; }
+    stop.alignWanted = true;
+    idle(() => { if (stop.alignWanted && !nearStop(stop)) { stop.alignWanted = false; alignCameras(stop, true); } });
+  }
+  function settleAlign(stop) {
+    if (stop.alignWanted) { stop.alignWanted = false; alignCameras(stop); }
+    else if (stop.trackQueue?.length) { while (stop.trackQueue.length) stop.trackQueue.shift()(); buildCarTrack(); }
+  }
+  function drainTracks(stop) {
+    idle(deadline => {
+      if (!stop.trackQueue.length) return;
+      let n = 0;
+      while (stop.trackQueue.length && (n < 2 || (deadline?.timeRemaining?.() ?? 0) > 8)) { stop.trackQueue.shift()(); n++; }
+      if (stop.trackQueue.length) drainTracks(stop); else buildCarTrack();
+    });
+  }
+  function alignCameras(stop, lazy = false) {
     if (!stop.approach || !stop.move) return;
     for (const animation of stop.cameraTracks || []) animation.cancel();
     stop.cameraTracks = [];
+    stop.trackQueue = [];
     const A = stop.approach, K = stop.landed, D = stop.descent, R = stop.leave;
     const boxes = carBoxes[stop.el.dataset.key], shape = variantOf(A), kShape = variantOf(K);
     for (const img of [A,K]) for (const prop of ['width','height','left','top']) img.style.removeProperty(prop);
-    const a = projectedCar(A, boxes[shape].approach, shape), k = projectedCar(K, boxes[kShape].landed, kShape);
+    const a = clearMast(projectedCar(A, boxes[shape].approach, shape)), k = clearMast(projectedCar(K, boxes[kShape].landed, kShape));
     for (const [img,rect] of [[A,a],[K,k]]) Object.assign(img.style,{
       width:rect.width+'px',height:rect.height+'px',left:rect.left+'px',top:rect.top+'px'
     });
@@ -271,11 +482,22 @@
     const [hMid, aMid] = meet(hm, am, [targetX, targetY]);
     const rest = w < 900 ? 1.016 : 1;
     const kRest = {X:k.left+(1-rest)*k.width/2, Y:k.top+(1-rest)*k.height/2, u:rest};
-    const [kOut, rOut] = meetCut(km, rm, [kRest.X+rest*k.cx, kRest.Y+rest*k.cy], rest);
+    const prefer = [kRest.X+rest*k.cx, kRest.Y+rest*k.cy];
+    if (lazy && !cutMemo.has(cutKey(km, rm, prefer, rest))) {
+      stop.alignWanted = true;
+      idle(() => {
+        if (!stop.alignWanted) return;
+        meetCut(km, rm, prefer, rest);
+        idle(() => { if (stop.alignWanted) { stop.alignWanted = false; alignCameras(stop, true); } });
+      });
+      return;
+    }
+    const [kOut, rOut] = meetCut(km, rm, prefer, rest);
     stop.models = {km, rm, rest, prefer:[kRest.X+rest*k.cx, kRest.Y+rest*k.cy], w, mast, floor};
     stop.swaps = {enter, hMid, aMid, aCut:{X:originX,Y:originY,u:cutZoom}, kOut, rOut, exit};
-    function track(el, frames) {
-      const keys = frames.map(([p, props]) => ({...props, offset:scrollTrack ? (stop.start+p*stop.range)/lastScroll : p}));
+    const track = (el, frames) => lazy ? stop.trackQueue.push(() => make(el, frames)) : make(el, frames);
+    function make(el, frames) {
+      const keys = frames.map(([px, props]) => ({...props, offset:scrollTrack ? (stop.start+px)/lastScroll : px/stop.range}));
       if (scrollTrack) {
         keys.unshift({...keys[0], offset:0});
         keys.push({...keys.at(-1), offset:1});
@@ -289,36 +511,36 @@
     }
     const present = {H:stop.el.classList.contains('has-descent'), A:stop.el.classList.contains('has-approach'),
       K:stop.el.classList.contains('has-landed'), R:stop.el.classList.contains('has-leave')};
-    const spans = {H:[],A:[],K:[],R:[]};
-    for (const [lo,hi,order] of [[SWAP.descend,SWAP.approach,'HAKR'],[SWAP.approach,SWAP.land,'AHKR'],
-      [SWAP.land,SWAP.leave,'KARH'],[SWAP.leave,SWAP.lane,'RKAH']]) {
-      const who = [...order].find(n => present[n]);
-      if (!who) continue;
-      const list = spans[who];
-      if (list.length && list.at(-1)[1] === lo) list.at(-1)[1] = hi;
-      else list.push([lo,hi]);
+    const layers = {H:D, A, K, R}, cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
+    const order = ['H','A','K','R'].filter(n => present[n] && layers[n]);
+    stop.order = order;
+    for (const n of ['H','A','K','R']) {
+      const img = layers[n];
+      if (!img) continue;
+      const i = order.indexOf(n);
+      if (i < 0) { track(img, [[0,{opacity:0}],[stop.range,{opacity:0}]]); continue; }
+      const c = cuts[n], next = order[i+1];
+      const end = next ? cuts[next] + XF : SWAP.lane;
+      const frames = [[0,{opacity:0}],[at(stop,c-XF),{opacity:0}],[at(stop,c+XF),{opacity:1}]];
+      if (next) frames.push([at(stop,end),{opacity:1}],[at(stop,end),{opacity:0}]);
+      else frames.push([at(stop,SWAP.lane-XF),{opacity:1}],[at(stop,SWAP.lane+XF),{opacity:0}]);
+      frames.push([stop.range,{opacity:0}]);
+      track(img, frames);
     }
-    function exposure(img, intervals) {
-      if (!img) return;
-      const frames = [[0,{opacity:0}]];
-      for (const [lo,hi] of intervals) frames.push([lo,{opacity:0}],[lo,{opacity:1}],[hi,{opacity:1}],[hi,{opacity:0}]);
-      track(img,[...frames,[1,{opacity:0}]]);
-    }
-    exposure(D, spans.H); exposure(A, spans.A); exposure(K, spans.K); exposure(R, spans.R);
     const aMidT = shift(am, aMid);
-    track(A,[[0,{transform:aMidT}],[SWAP.approach,{transform:aMidT}],[SWAP.land,{transform:aCut}],
-      [SWAP.leave,{transform:aCut}],[1-SWAP.approach,{transform:aMidT}],[1,{transform:aMidT}]]);
+    track(A,[[0,{transform:aMidT}],[at(stop,SWAP.approach),{transform:aMidT}],[at(stop,SWAP.land),{transform:aCut}],
+      [at(stop,SWAP.leave),{transform:aCut}],[at(stop,1-SWAP.approach),{transform:aMidT}],[stop.range,{transform:aMidT}]]);
     const kOutT = shift(km, kOut);
-    track(K,[[0,{transform:landCut}],[.16,{transform:landCut}],[.193,{transform:centreZoom(k,rest)}],
-      [.249,{transform:centreZoom(k,rest)}],[.51,{transform:centreZoom(k,rest+.025)}],
-      [.751,{transform:centreZoom(k,rest)}],[.807,{transform:centreZoom(k,rest)}],[SWAP.leave,{transform:kOutT}],[1,{transform:kOutT}]]);
+    track(K,[[0,{transform:landCut}],[at(stop,.16),{transform:landCut}],[at(stop,.193),{transform:centreZoom(k,rest)}],
+      [at(stop,.249),{transform:centreZoom(k,rest)}],[at(stop,.51),{transform:centreZoom(k,rest+.025)}],
+      [at(stop,.751),{transform:centreZoom(k,rest)}],[at(stop,.807),{transform:centreZoom(k,rest)}],[at(stop,SWAP.leave),{transform:kOutT}],[stop.range,{transform:kOutT}]]);
     if (D) {
       const start = shift(hm, enter), end = shift(hm, hMid);
-      track(D,[[0,{transform:start}],[SWAP.descend,{transform:start}],[SWAP.approach,{transform:end}],[1,{transform:end}]]);
+      track(D,[[0,{transform:start}],[at(stop,SWAP.descend),{transform:start}],[at(stop,SWAP.approach),{transform:end}],[stop.range,{transform:end}]]);
     }
     if (R) {
       const start = shift(rm, rOut), end = shift(rm, exit);
-      track(R,[[0,{transform:start}],[SWAP.leave,{transform:start}],[SWAP.lane,{transform:end}],[1,{transform:end}]]);
+      track(R,[[0,{transform:start}],[at(stop,SWAP.leave),{transform:start}],[at(stop,SWAP.lane),{transform:end}],[stop.range,{transform:end}]]);
     }
     let dip = stop.screen.querySelector('.cut-dip');
     if (!dip) {
@@ -326,18 +548,57 @@
       dip.className = 'cut-dip';
     }
     Object.assign(dip.style, {top:mast+'px', height:(floor-mast)+'px'});
-    const half = DIP.half/stop.range;
-    track(dip,[[0,{opacity:0}],[SWAP.lane-half,{opacity:0}],[SWAP.lane,{opacity:DIP.peak}],[SWAP.lane,{opacity:DIP.lane}],
-      [SWAP.lane+half,{opacity:0}],[1,{opacity:0}]]);
-    if (cap < 1.065) {
-      const clear = {backgroundColor:'transparent'}, matte = {backgroundColor:'rgb(65,66,63)'};
-      track(stop.screen,[[0,clear],[SWAP.descend,clear],[SWAP.descend,matte],[SWAP.lane,matte],[SWAP.lane,clear],[1,clear]]);
+    const dips = [[0,{opacity:0}]];
+    for (const c of [...order.map(n => cuts[n]), SWAP.lane]) dips.push([at(stop,c-XF),{opacity:0}],[at(stop,c),{opacity:DIP}],[at(stop,c+XF),{opacity:0}]);
+    dips.push([stop.range,{opacity:0}]);
+    track(dip, dips);
+    const side = stop.el.dataset.key === 'engine' ? 1 : -1, win = stop.studio.el ? studioWindow(stop) : null;
+    const ease = 'cubic-bezier(.2,0,0,1)';
+    const off = {opacity:0, transform:'translate3d(' + (side*105) + '%,0,0)', easing:ease}, on = {opacity:1, transform:'translate3d(0,0,0)', easing:ease};
+    const menu = [[0,off],[at(stop,.16),off],[at(stop,.235),on]];
+    const part = (a, b, f) => a + (b - a)*f;
+    if (win) menu.push([win.inA,on],[part(win.inA, win.inB, .4),{...on,opacity:0}],[part(win.outA, win.outB, .6),{...on,opacity:0}],[win.outB,on]);
+    menu.push([at(stop,.765),on],[at(stop,.84),off],[stop.range,off]);
+    track(stop.menu, menu);
+    track(stop.meter, [[0,{transform:'scaleX(0)'}],[at(stop,.22),{transform:'scaleX(0)'}],[at(stop,.8),{transform:'scaleX(1)'}],[stop.range,{transform:'scaleX(1)'}]]);
+    if (win) {
+      const warm = {opacity:.002, visibility:'visible'};
+      track(stop.studio.el, [[0,warm],[win.inA,warm],[win.inB,{opacity:1, visibility:'visible'}],[win.outA,{opacity:1, visibility:'visible'}],
+        [win.outB,warm],[stop.range,warm]]);
+      track(stop.studio.copy, [[0,{opacity:0}],[part(win.inA, win.inB, .6),{opacity:0}],[win.inB,{opacity:1}],[win.outA,{opacity:1}],
+        [part(win.outA, win.outB, .4),{opacity:0}],[stop.range,{opacity:0}]]);
+      track(stop.studio.canvas, [[0,{transform:'scale(1.04)'}],[win.inA,{transform:'scale(1.04)'}],[win.inB,{transform:'scale(1)'}],
+        [win.outA,{transform:'scale(1)'}],[win.outB,{transform:'scale(1.04)'}],[stop.range,{transform:'scale(1.04)'}]]);
     }
+    if (lazy) drainTracks(stop); else buildCarTrack();
+  }
+
+  function carHidden(stop, px) {
+    if (!stop.order || !stop.order.length) return false;
+    const cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
+    return px >= at(stop, cuts[stop.order[0]] + XF) && px < at(stop, SWAP.lane - XF);
+  }
+  function buildCarTrack() {
+    carTrack?.cancel();
+    carTrack = null;
+    if (!scrollTrack || !lastScroll) return;
+    const keys = [{opacity:.999, offset:0}];
+    for (const stop of stops) {
+      if (!stop.order || !stop.order.length) continue;
+      const cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
+      const a = (stop.start + at(stop, cuts[stop.order[0]] + XF))/lastScroll, b = (stop.start + at(stop, SWAP.lane - XF))/lastScroll;
+      keys.push({opacity:.999, offset:a}, {opacity:0, offset:a}, {opacity:0, offset:b}, {opacity:.999, offset:b});
+    }
+    keys.push({opacity:.999, offset:1});
+    carTrack = car.animate(keys, {timeline:scrollTrack, fill:'both'});
   }
 
   function measure(y) {
+    for (const item of pending) item.atY = undefined;
     viewHeight = view.offsetHeight;
-    h = stops[0].el.getBoundingClientRect().height / 3;
+    const css = getComputedStyle(document.body), base = parseFloat(css.getPropertyValue('--base')) || 2,
+      span = parseFloat(css.getPropertyValue('--studio')) || 0;
+    h = stops[0].el.getBoundingClientRect().height / (1 + base + span);
     w = journey.clientWidth;
     mast = document.querySelector('.home-mast').offsetHeight;
     const barTop = document.querySelector('.quick-bar').getBoundingClientRect().top;
@@ -357,21 +618,18 @@
     stops.forEach(stop => {
       stop.start = stop.el.getBoundingClientRect().top + y;
       stop.range = stop.el.offsetHeight - h;
+      stop.base = Math.min(stop.range, base*h);
+      stop.studio.span = stop.range - stop.base;
     });
     let before = 0;
     for (const stop of stops) {
       moveGeometry(stop, before);
       before += stop.range;
     }
+    stops.forEach(sizeStudio);
     stops.forEach(alignCameras);
     const totalPins = stops.reduce((sum, stop) => sum + stop.range, 0);
     parkingEnd = Math.min(park, lastScroll - totalPins + .4 * h - 2);
-    if (nativePlate) for (const stop of stops) {
-      const start = stop.start + 'px', end = (stop.start+stop.range) + 'px';
-      stop.el.style.setProperty('--pin-start',start);
-      stop.el.style.setProperty('--pin-end',end);
-      car.style.setProperty('--range-' + stop.el.dataset.key,start+' '+end);
-    }
     document.documentElement.classList.toggle('native-pin', nativePlate);
     plates.forEach((plate, i) => {
       plate.style.top = offsets[i] + 'px';
@@ -388,12 +646,16 @@
         shades.push({offset:y/lastScroll,opacity:.085*shade});
       };
       lane(0,0);
-      lens(0,[1,0,0,0]);
+      const hero = heroFrame();
+      if (hero) {
+        zooms.push({offset:0, transform:'translate3d('+hero.tx+'px,'+hero.ty+'px,0) scale('+hero.Z+')', easing:'cubic-bezier(.45,0,.55,1)'}, {offset:hero.end/lastScroll, transform:'translate3d(0px,0px,0) scale(1)'});
+        shades.push({offset:0, opacity:0});
+      } else lens(0,[1,0,0,0]);
       for (const stop of stops) {
         const distance = stop.start-held, end = stop.start+stop.range;
         lane(stop.start,distance);
         lane(end,distance);
-        for (const [p,...key] of stop.move.keys) lens(stop.start+p*stop.range,key);
+        for (const [p,...key] of stop.move.keys) lens(stop.start+at(stop,p),key);
         held += stop.range;
       }
       if (limit < lastScroll) lane(limit,limit-held);
@@ -404,6 +666,19 @@
       }
     }
     dirty = false;
+  }
+  const HERO_ZOOM = 1.62, HERO_OUT = .62, HERO_AT = [.735, .55];
+  const wide = matchMedia('(min-width:900px)');
+  function heroFrame() {
+    if (!wide.matches || !offsets) return null;
+    const point = position(.4*h), Z = HERO_ZOOM;
+    const tx = Math.min(0, Math.max(w - Z*w, HERO_AT[0]*w - Z*point.x));
+    const ty = Math.min(0, Math.max(viewHeight - Z*viewHeight, HERO_AT[1]*viewHeight - Z*.4*h));
+    return {Z, tx, ty, end:Math.min(HERO_OUT*h, stops[0].start - .5*h)};
+  }
+  function heroLens(y, hero) {
+    const t = ease(clamp(y/hero.end)), Z = hero.Z + (1 - hero.Z)*t;
+    return [Z, hero.tx*(1 - t), hero.ty*(1 - t)];
   }
 
   function laneX(distance) {
@@ -428,27 +703,18 @@
     return {x:laneX(distance), angle:-Math.atan2(laneX(after) - laneX(before), after - before)};
   }
 
-  function titleFrame(stop, p) {
-    const phase = Math.min(p, 1 - p);
-    const display = ease(ramp(phase, .16, .235));
-    const actionable = display > .88;
+  function titleFrame(stop, q, px) {
+    const win = stop.studio.el ? studioWindow(stop) : null;
+    const actionable = Math.min(q, 1 - q) > .228 && !(win && px > win.inA && px < win.outB);
     if (actionable !== stop.actionable) {
       stop.el.classList.toggle('actionable', actionable);
       stop.actionable = actionable;
     }
-    if (!scrollTrack) for (const animation of stop.cameraTracks || []) animation.currentTime = p*1000;
-    if (nativePlate) return;
-    const hold = ramp(p, .22, .80);
-    const side = stop.el.dataset.key === 'engine' ? -1 : 1;
-    const shift = (1 - display) * 105;
-    if (stop.part) stop.part.style.transform = 'translate3d(calc(' + (side * shift) + '% + ' + (side * (hold - .5) * 12) + 'px),0,0)';
-    if (display !== stop.reveal) {
-      if (stop.part) stop.part.style.opacity = display;
-      stop.menu.style.opacity = display;
-      stop.menu.style.transform = 'translate3d(' + (-side * shift) + '%,0,0)';
-      stop.reveal = stop.part ? display : undefined;
+    if (!scrollTrack) for (const animation of stop.cameraTracks || []) animation.currentTime = 1000*px/stop.range;
+    if (win && px > win.inA - h && px < win.outB + h) {
+      if (!stop.studio.loading || stop.studio.variant !== (desktop.matches ? 'd' : 'p')) loadStudio(stop);
+      if (drawStudio(stop, px)) wake();
     }
-    stop.meter.style.transform = 'scaleX(' + hold + ')';
   }
 
   function draw(time) {
@@ -456,20 +722,29 @@
     if (!moving) return;
     if (time < followUntil) wake();
     const y = window.scrollY;
+    if (y !== dirY) { scrollDir = Math.sign(y - dirY); dirY = y; }
+    if (manual && y !== inputY) direction = Math.sign(y - inputY);
+    inputY = y;
+    stagePending(y);
     if (!dirty && y === paintedY && shown === lastTarget) return;
     const resized = dirty;
     if (dirty) measure(y);
     const scroll = clamp(y, limit);
-    let distance = scroll, current = null, progress = 0;
+    let distance = scroll, current = null, progress = 0, px = 0;
     for (const stop of stops) {
       const elapsed = clamp(scroll - stop.start, stop.range);
       distance -= elapsed;
       if (elapsed > 0 && elapsed < stop.range) {
         current = stop;
-        progress = elapsed / stop.range;
+        px = elapsed;
+        progress = qOf(stop, elapsed);
       }
+      if (stop.studio.loading && (y < stop.start - 4*h || y > stop.start + stop.range + 2*h)) dropStudio(stop);
+      else if (stop.studio.el && y > stop.start - 3*h && y < stop.start + stop.range && (!stop.studio.loading || stop.studio.variant !== (desktop.matches ? 'd' : 'p'))) loadStudio(stop);
     }
+    if (offsets) for (let i = 0; i < plates.length; i++) if (plateState[i] === null && offsets[i] < distance + 1.6*viewHeight) preparePlate(i);
     for (const stop of stops) {
+      if ((stop.alignWanted || stop.trackQueue?.length) && nearStop(stop)) settleAlign(stop);
       const far = stop !== stops.at(-1) && y > stop.start + stop.range + FAR*h;
       if (far !== stop.far) { stop.el.classList.toggle('far', far); stop.far = far; }
     }
@@ -478,13 +753,12 @@
       if (active) {
         if (!scrollTrack) for (const animation of active.cameraTracks || []) animation.currentTime = 0;
         active.el.classList.remove('active', 'actionable');
-        for (const layer of [active.landed, active.approach, active.descent, active.leave, active.part, active.menu]) {
-          if (layer) layer.style.opacity = '0';
-        }
-        active.reveal = undefined;
         active.actionable = false;
+        active.menu.inert = false;
+        if (active.studio.el) { active.studio.actionable = false; active.studio.el.classList.remove('actionable'); }
       }
       active = current;
+      journey.classList.toggle('in-stop', !!current);
     }
     if (scrollTrack) {
       const centre = distance+y-scroll+.4*h, gate = offsets.at(-1);
@@ -496,7 +770,7 @@
       }
       if (current) {
         if (changedStop) current.el.classList.add('active');
-        titleFrame(current, progress);
+        titleFrame(current, progress, px);
       }
       paintedY = y;
       lastY = distance;
@@ -519,8 +793,12 @@
       const [Z, tx, ty, shade] = laneAt(current, progress);
       camera.style.transformOrigin = '0 0';
       camera.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + Z + ')';
-      if (!nativePlate) car.style.opacity = current.el.classList.contains('prepared') && progress >= SWAP.descend && progress < SWAP.lane ? 0 : 1;
+      if (!scrollTrack) car.style.opacity = carHidden(current, px) ? 0 : .999;
       dim.style.opacity = .085 * shade;
+    } else if (heroNow(y)) {
+      const [Z, tx, ty] = heroLens(y, heroNow(y));
+      camera.style.transformOrigin = '0 0';
+      camera.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + Z + ')';
     } else if (camera.style.transform) {
       camera.style.transform = '';
       car.style.opacity = '';
@@ -528,7 +806,7 @@
     }
     if (current) {
       if (!current.el.classList.contains('active')) current.el.classList.add('active');
-      titleFrame(current, progress);
+      titleFrame(current, progress, px);
     }
     paintedY = y;
     lastTarget = target;
@@ -537,13 +815,23 @@
     if (shown !== target) wake();
   }
 
+  let heroMemo = null, heroKey = '';
+  function heroNow(y) {
+    const key = w + ',' + h + ',' + viewHeight;
+    if (key !== heroKey) { heroKey = key; heroMemo = heroFrame(); }
+    return heroMemo && y < heroMemo.end ? heroMemo : null;
+  }
   let lastTime = performance.now();
   function wake() { if (moving && !frame) frame = requestAnimationFrame(draw); }
   function invalidate() { paintedY = NaN; wake(); }
+  function restDapple() {
+    if (!dappleOff) { dappleOff = true; dapple.style.transition = 'none'; dapple.style.opacity = '0'; }
+    clearTimeout(dappleTimer);
+    dappleTimer = setTimeout(() => { dappleOff = false; dapple.style.transition = 'opacity 400ms ease-out'; dapple.style.opacity = ''; }, 350);
+  }
   function followScroll() {
+    restDapple();
     followUntil = performance.now() + 80;
-    if (manual && scrollY !== inputY) direction = Math.sign(scrollY-inputY);
-    inputY = scrollY;
     scheduleRest();
     wake();
   }
@@ -551,7 +839,7 @@
   function goToStop(stop) {
     if (!moving || !stop) return;
     if (dirty) measure(window.scrollY);
-    window.scrollTo(0, stop.start + stop.range * .49);
+    window.scrollTo(0, stop.start + at(stop, .3));
     wake();
   }
 
@@ -570,33 +858,67 @@
       .map(img => img.decode()));
     requestAnimationFrame(() => requestAnimationFrame(() => idle(() => {
       if (!moving) return;
-      performance.mark('journey-images');
-      const queue = [
-        ...stops.map((stop, k) => () => {
-          prepare(stop, 'plate'); preparePlate(k+1); prepare(stop, 'approach'); prepare(stop, 'move');
-          stop.el.classList.add('staged');
-        }),
-        ...plates.slice(stops.length+1).map((plate, j) => () => {
-          preparePlate(j+stops.length+1);
-          tiles[j+stops.length+1].querySelector('.extras,.quote')?.classList.add('staged');
-        })
-      ];
-      function stage(i) {
-        if (!moving || i >= queue.length) return;
-        queue[i]();
-        setTimeout(() => stage(i+1),0);
-      }
-      stage(0);
+      const top = el => el.getBoundingClientRect().top + scrollY;
+      pending = [];
+      stops.forEach((stop, k) => {
+        const at = () => top(stop.el) - 3*innerHeight;
+        pending.push({at, run:() => { prepare(stop, 'plate'); return stop.screen; }},
+          {at, run:() => { preparePlate(k+1); return plates[k+1]; }},
+          {at, run:() => { preparePlate(k+2); return plates[k+2]; }},
+          {at, run:() => { prepare(stop, 'approach'); return stop.screen; }},
+          {at, run:() => { prepare(stop, 'move'); stop.el.classList.add('staged'); return stop.screen; }});
+      });
+      plates.slice(stops.length+1).forEach((plate, j) => pending.push({at:() => top(tiles[j+stops.length+1]) - 3*innerHeight, run:() => {
+        preparePlate(j+stops.length+1);
+        tiles[j+stops.length+1].querySelector('.extras,.quote')?.classList.add('staged');
+        return plate;
+      }}));
+      setTimeout(() => { pending.forEach((item, n) => { item.early = n < 4 || item.at() <= 0; }); stagePending(); }, 1200);
+      const blocks = [...document.querySelectorAll('.menu-copy,.extras,.quote')];
+      const layOne = () => { const el = blocks.shift(); if (!el || !moving) return; el.classList.add('laid'); el.offsetHeight; idle(layOne); };
+      setTimeout(() => idle(layOne), 1500);
+      setTimeout(warmFirstStop, 1300);
     })));
+  }
+  function warmFirstStop(tries = 0) {
+    const stop = stops[0];
+    if (!moving || stop.warmed || tries > 120) return;
+    const ready = [stop.landed, stop.approach, stop.descent, stop.leave].every(img => img?.dataset.ready)
+      && stop.cameraTracks?.length && !stop.alignWanted && !stop.trackQueue?.length;
+    if (stop.el.getBoundingClientRect().top < innerHeight) { stop.warmed = true; return; }
+    if (!ready || performance.now() - scrolledAt < 250 || touching) { setTimeout(() => warmFirstStop(tries + 1), 150); return; }
+    stop.warmed = true;
+    stop.el.classList.add('warm');
+    let n = 0;
+    const next = () => { if (++n < 4) requestAnimationFrame(next); else stop.el.classList.remove('warm'); };
+    requestAnimationFrame(next);
+  }
+  let pending = [], staging = false;
+  function stagePending(y = scrollY) {
+    if (!moving || staging || !pending.length) return;
+    const i = pending.findIndex(item => (y > 0 || item.early) && y >= (item.atY ??= item.at()));
+    if (i < 0) return;
+    const [item] = pending.splice(i, 1);
+    staging = true;
+    const host = item.run();
+    const imgs = host ? [...host.querySelectorAll('img')].filter(img => !img.dataset.staged) : [];
+    imgs.forEach(img => { img.dataset.staged = 1; });
+    Promise.allSettled(imgs.map(img => img.decode())).then(() => setTimeout(() => { staging = false; stagePending(); }, 90));
   }
   addEventListener('load', warmJourney, {once:true});
 
+  let dappleOff = false, dappleTimer = 0;
+  const dapple = car.appendChild(document.createElement('i'));
+  dapple.className = 'car-dapple'; dapple.appendChild(document.createElement('b'));
+  const viewWatch = window.IntersectionObserver
+    ? new IntersectionObserver(list => list.forEach(e => e.target.classList.toggle('in-view', e.isIntersecting)), {rootMargin:'0px'}) : null;
   function motion() {
-    moving = !reduced.matches;
+    moving = !reduced.matches && !broken;
     document.documentElement.classList.toggle('moving', moving);
     fallbackObserver?.disconnect();
     if (moving) {
       plates.forEach(plate => road.append(plate));
+      stops.forEach(stop => stop.studio.el && stop.screen.append(stop.studio.el));
       camera.append(car);
       preparePlate(0);
       if (document.readyState === 'complete') warmJourney();
@@ -610,7 +932,10 @@
         stop.far = undefined;
         stop.reveal = undefined;
         stop.actionable = false;
-        [stop.menu, stop.part, stop.landed, stop.approach, stop.descent, stop.leave, stop.meter].forEach(el => el?.removeAttribute('style'));
+        [stop.menu, stop.landed, stop.approach, stop.descent, stop.leave, stop.meter, stop.studio.el, stop.studio.canvas, stop.studio.copy].forEach(el => el?.removeAttribute('style'));
+        stop.menu.inert = false;
+        stop.studio.el?.classList.remove('labelled', 'actionable');
+        dropStudio(stop);
       });
       active = null;
       plates.forEach((plate, i) => {
@@ -619,9 +944,11 @@
         plate.hidden = false;
         tiles[i].prepend(plate);
       });
+      carTrack?.cancel();
       car.style.removeProperty('transform');
       car.style.removeProperty('opacity');
       tiles.at(-1).append(car);
+      stops.forEach(stop => stop.studio.el && stop.screen.after(stop.studio.el));
       fallbackObserver = new IntersectionObserver(entries => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
@@ -630,7 +957,8 @@
           }
         });
       }, {rootMargin:'100% 0px'});
-      [...plates, ...stops.map(stop => stop.screen)].forEach(el => fallbackObserver.observe(el));
+      [...plates, ...stops.map(stop => stop.screen), ...stops.map(stop => stop.studio.el?.querySelector('.studio-stage')).filter(Boolean)]
+        .forEach(el => fallbackObserver.observe(el));
     }
   }
 
@@ -643,7 +971,43 @@
     if (link && link.hash && link.pathname === '/' && link.hash === location.hash) hashTarget();
   });
   addEventListener('scroll', followScroll, {passive:true});
-
+  let dissolveTimer = 0, dissolving = 0;
+  function windowsOf(stop) {
+    const list = [], cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
+    for (const c of [...(stop.order || []).map(n => cuts[n]), SWAP.lane]) list.push([at(stop, c - XF), at(stop, c + XF)]);
+    list.push([at(stop, .16), at(stop, .235)], [at(stop, .765), at(stop, .84)]);
+    if (stop.studio.el) { const win = studioWindow(stop); list.push([win.inA, win.inB], [win.outA, win.outB]); }
+    list.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [a, b] of list) { const last = merged.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
+    return merged;
+  }
+  function finishDissolve() {
+    if (!moving || touching || dirty) return;
+    const y = scrollY, stop = stops.find(s => y > s.start && y < s.start + s.range);
+    if (!stop) return;
+    const px = y - stop.start, hit = windowsOf(stop).find(([a, b]) => px > a + .5 && px < b - .5);
+    if (!hit) return;
+    const forward = scrollDir ? scrollDir > 0 : px - hit[0] > hit[1] - px;
+    const to = Math.round(stop.start + (forward ? hit[1] + 1 : hit[0] - 1));
+    const from = y, start = performance.now(), duration = 280;
+    let previous = from;
+    cancelAnimationFrame(dissolving);
+    function step(now) {
+      if (touching || scrollY !== previous) return;
+      const t = clamp((now - start)/duration);
+      scrollTo({top:from + (to - from)*(1 - (1 - t)**3), behavior:'instant'});
+      previous = scrollY;
+      if (t < 1) dissolving = requestAnimationFrame(step);
+    }
+    dissolving = requestAnimationFrame(step);
+  }
+  let scrollDir = 0, dirY = scrollY;
+  addEventListener('scroll', () => {
+    scrolledAt = performance.now();
+    clearTimeout(dissolveTimer);
+    dissolveTimer = setTimeout(finishDissolve, 230);
+  }, {passive:true});
   let touching = false, manual = false, settling = 0, restTimer = 0, direction = 0, inputY;
   function takeControl(event) {
     cancelAnimationFrame(settling);
@@ -676,12 +1040,12 @@
       if (touching || !manual || !moving || scrollY !== idleY) return;
       manual = false;
       if (!active || !direction) return;
-      const from = scrollY, p = (from - active.start) / active.range;
+      const from = scrollY, p = qOf(active, from - active.start);
       const phase = Math.min(p, 1 - p);
       const entering = (p < .5) === (direction > 0);
       if (phase < SETTLE || phase >= (entering ? .27 : .2305)) return;
       const end = entering ? .27 : 0;
-      const to = Math.round(active.start + (p < .5 ? end : 1-end)*active.range);
+      const to = Math.round(active.start + at(active, p < .5 ? end : 1-end));
       if (Math.sign(to-from) !== direction) return;
       const start = performance.now();
       const duration = Math.min(900, 300 + 1.4*Math.abs(to-from));
@@ -708,4 +1072,5 @@
     if (entry.contentRect.width !== w || entry.contentRect.height !== viewHeight) resize();
   }).observe(view);
   motion();
+  }
 })();
