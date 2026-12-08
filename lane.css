@@ -374,3 +374,4 @@ html:not(.moving) .studio-copy{background:#000}
 .studio-labels li[style*="--rise"] span::after{content:"";position:absolute;top:50%;width:1px;height:calc(-1 * var(--rise) - 7px);background:#f5f1e7c0;box-shadow:0 0 2px #0009}
 .studio-labels li[data-dside=l][style*="--rise"] span::after{right:0}
 .studio-labels li[data-dside=r][style*="--rise"] span::after{left:0}
+.quote-social{display:flex;gap:18px;margin-top:4px}.quote-social a{display:inline-flex;min-height:44px;align-items:center;text-decoration:underline;text-underline-offset:3px}
