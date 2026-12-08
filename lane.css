@@ -268,8 +268,10 @@ html:not(.moving) .stop-screen{--phonebar:0px;height:max(500px,calc(var(--screen
 .cut-dip{display:none}
 .moving .cut-dip{display:block;position:absolute;left:0;right:0;top:0;height:100%;z-index:-1;background:#07090b;opacity:0;pointer-events:none}
 
-.home{--base:2.4;--studio:2.6}
-@media(min-width:900px),(min-width:600px) and (max-height:520px) and (orientation:landscape){.home{--studio:2.2}}
+.home{--base:1.0;--studio:1.05}
+@media(min-width:900px),(min-width:600px) and (max-height:520px) and (orientation:landscape){.home{--studio:.95}}
+.moving .tile:is([data-tile=T1],[data-tile=T2],[data-tile=T3]){aspect-ratio:var(--pm)}
+@media(min-width:900px){.moving .tile:is([data-tile=T1],[data-tile=T2],[data-tile=T3]){aspect-ratio:var(--dm)}}
 .moving .stop :is(.approach,.descent,.landed,.leave){will-change:transform,opacity}
 .moving .stop-screen>picture:has(.descent){z-index:1}.moving .stop-screen>picture:has(.approach){z-index:2}.moving .stop-screen>picture:has(.landed){z-index:3}.moving .stop-screen>picture:has(.leave){z-index:4}
 .moving .cut-dip{z-index:5}

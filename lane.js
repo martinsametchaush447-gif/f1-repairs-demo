@@ -42,7 +42,7 @@
   let followUntil = 0, paintedY = NaN, lastTarget = NaN;
   let h, viewHeight, w, verge, limit, unit, offsets, route, park, parkingEnd, active, fallbackObserver;
   let mast, floor, lastScroll, carTrack;
-  const XF = .016, DIP = .34;
+  const XF = .025, DIP = .1, XEASE = 'cubic-bezier(.45,0,.25,1)';
   const legend = matchMedia('(max-width:899.98px), (max-height:520px) and (orientation:landscape)');
   const short = matchMedia('(min-width:600px) and (max-height:520px) and (orientation:landscape)');
   let scrolledAt = 0;
@@ -62,8 +62,8 @@
   }
   function studioWindow(stop) {
     const s0 = .5*stop.base, s1 = s0 + stop.studio.span;
-    return {s0, s1, inA:s0 - .12*h, inB:s0 + .2*h, outA:s1 - .2*h, outB:s1 + .12*h,
-      t0:s0 + .28*h, t1:s1 - .5*h};
+    return {s0, s1, inA:s0 - .08*h, inB:s0 + .13*h, outA:s1 - .13*h, outB:s1 + .08*h,
+      t0:s0 + .16*h, t1:s1 - .3*h};
   }
   function loadStudio(stop) {
     const st = stop.studio, v = desktop.matches ? 'd' : 'p';
@@ -94,7 +94,7 @@
   function sizeStudio(stop) {
     const st = stop.studio;
     if (!st.el) return;
-    const W = w, H = floor - mast, r = Math.min(2, devicePixelRatio || 1);
+    const W = w, H = floor - mast, r = Math.min(desktop.matches ? 2 : 1.5, devicePixelRatio || 1);
     st.W = W; st.H = H;
     st.canvas.width = Math.round(W*r); st.canvas.height = Math.round(H*r);
     st.ctx = st.canvas.getContext('2d', {alpha:false});
@@ -181,7 +181,7 @@
     const n = st.data[v].frames, t = clamp((px - win.t0)/(win.t1 - win.t0));
     const target = t*(n-1);
     if (!Number.isFinite(st.cur)) st.cur = target;
-    st.cur += (target - st.cur)*.35;
+    st.cur += (target - st.cur)*.5;
     if (Math.abs(target - st.cur) < .02) st.cur = target;
     let i = Math.round(st.cur);
     if (!st.frames[i]) {
@@ -384,7 +384,7 @@
     const boxes = carBoxes[stop.el.dataset.key], shape = desktop.matches ? 'l' : 'p';
     const tall = shape === 'l' ? 225 : 400*1920/1080;
     const s = carBoxes.sprite, k = car.offsetWidth*.82/s[4];
-    const distance = stop.start - held, point = position(distance + .4*h);
+    const distance = roadOf(stop.start - held), point = position(distance + .4*h);
     const cw = (s[2]-s[0])*k, ch = (s[3]-s[1])*k, ox = ((s[0]+s[2])/2-s[4]/2)*k, oy = ((s[1]+s[3])/2-s[5]/2)*k;
     const cos = Math.cos(point.angle), sin = Math.sin(point.angle);
     const sprite = {x:point.x + ox*cos - oy*sin, y:.4*h + ox*sin + oy*cos,
@@ -497,12 +497,9 @@
     stop.swaps = {enter, hMid, aMid, aCut:{X:originX,Y:originY,u:cutZoom}, kOut, rOut, exit};
     const track = (el, frames) => lazy ? stop.trackQueue.push(() => make(el, frames)) : make(el, frames);
     function make(el, frames) {
-      const keys = frames.map(([px, props]) => ({...props, offset:scrollTrack ? (stop.start+px)/lastScroll : px/stop.range}));
-      if (scrollTrack) {
-        keys.unshift({...keys[0], offset:0});
-        keys.push({...keys.at(-1), offset:1});
-      }
-      const anim = el.animate(keys,scrollTrack ? {timeline:scrollTrack,fill:'both'} : {duration:1000,fill:'both'});
+      const keys = frames.map(([px, props]) => ({...props, offset:clamp(px/stop.range)}));
+      const anim = el.animate(keys,scrollTrack ? {timeline:scrollTrack,fill:'both',rangeStart:stop.start+'px',rangeEnd:(stop.start+stop.range)+'px'}
+        : {duration:1000,fill:'both'});
       if (!scrollTrack) {
         anim.pause();
         anim.currentTime = 1000*clamp((scrollY-stop.start)/stop.range);
@@ -521,9 +518,9 @@
       if (i < 0) { track(img, [[0,{opacity:0}],[stop.range,{opacity:0}]]); continue; }
       const c = cuts[n], next = order[i+1];
       const end = next ? cuts[next] + XF : SWAP.lane;
-      const frames = [[0,{opacity:0}],[at(stop,c-XF),{opacity:0}],[at(stop,c+XF),{opacity:1}]];
+      const frames = [[0,{opacity:0}],[at(stop,c-XF),{opacity:0, easing:XEASE}],[at(stop,c+XF),{opacity:1}]];
       if (next) frames.push([at(stop,end),{opacity:1}],[at(stop,end),{opacity:0}]);
-      else frames.push([at(stop,SWAP.lane-XF),{opacity:1}],[at(stop,SWAP.lane+XF),{opacity:0}]);
+      else frames.push([at(stop,SWAP.lane-XF),{opacity:1, easing:XEASE}],[at(stop,SWAP.lane+XF),{opacity:0}]);
       frames.push([stop.range,{opacity:0}]);
       track(img, frames);
     }
@@ -562,8 +559,8 @@
     track(stop.menu, menu);
     track(stop.meter, [[0,{transform:'scaleX(0)'}],[at(stop,.22),{transform:'scaleX(0)'}],[at(stop,.8),{transform:'scaleX(1)'}],[stop.range,{transform:'scaleX(1)'}]]);
     if (win) {
-      const warm = {opacity:.002, visibility:'visible'};
-      track(stop.studio.el, [[0,warm],[win.inA,warm],[win.inB,{opacity:1, visibility:'visible'}],[win.outA,{opacity:1, visibility:'visible'}],
+      const warm = {opacity:.002};
+      track(stop.studio.el, [[0,warm],[win.inA,warm],[win.inB,{opacity:1}],[win.outA,{opacity:1}],
         [win.outB,warm],[stop.range,warm]]);
       track(stop.studio.copy, [[0,{opacity:0}],[part(win.inA, win.inB, .6),{opacity:0}],[win.inB,{opacity:1}],[win.outA,{opacity:1}],
         [part(win.outA, win.outB, .4),{opacity:0}],[stop.range,{opacity:0}]]);
@@ -621,6 +618,11 @@
       stop.base = Math.min(stop.range, base*h);
       stop.studio.span = stop.range - stop.base;
     });
+    tileMap = tiles.map((tile, i) => {
+      const top = tile.getBoundingClientRect().top + y;
+      const pinned = stops.reduce((sum, stop) => sum + (stop.start < top ? Math.min(stop.range, top - stop.start) : 0), 0);
+      return {d:top - pinned, len:tile.offsetHeight, road:offsets[i], roadLen:route[i].height*unit};
+    });
     let before = 0;
     for (const stop of stops) {
       moveGeometry(stop, before);
@@ -629,7 +631,7 @@
     stops.forEach(sizeStudio);
     stops.forEach(alignCameras);
     const totalPins = stops.reduce((sum, stop) => sum + stop.range, 0);
-    parkingEnd = Math.min(park, lastScroll - totalPins + .4 * h - 2);
+    parkingEnd = Math.min(park, roadOf(lastScroll - totalPins) + .4 * h - 2);
     document.documentElement.classList.toggle('native-pin', nativePlate);
     plates.forEach((plate, i) => {
       plate.style.top = offsets[i] + 'px';
@@ -651,15 +653,15 @@
         zooms.push({offset:0, transform:'translate3d('+hero.tx+'px,'+hero.ty+'px,0) scale('+hero.Z+')', easing:'cubic-bezier(.45,0,.55,1)'}, {offset:hero.end/lastScroll, transform:'translate3d(0px,0px,0) scale(1)'});
         shades.push({offset:0, opacity:0});
       } else lens(0,[1,0,0,0]);
+      const marks = new Set([0, lastScroll, Math.min(limit, lastScroll)]);
       for (const stop of stops) {
-        const distance = stop.start-held, end = stop.start+stop.range;
-        lane(stop.start,distance);
-        lane(end,distance);
+        marks.add(stop.start); marks.add(stop.start+stop.range);
         for (const [p,...key] of stop.move.keys) lens(stop.start+at(stop,p),key);
         held += stop.range;
       }
-      if (limit < lastScroll) lane(limit,limit-held);
-      lane(lastScroll, Math.min(lastScroll,limit)-held);
+      for (const t of tileMap) for (const d of [t.d, t.d + t.len]) { const yy = scrollOfDist(d); if (yy > 0 && yy < lastScroll) marks.add(yy); }
+      lanes.length = 0;
+      for (const yy of [...marks].sort((a, b) => a - b)) lane(yy, roadOf(distOfScroll(yy)));
       lens(lastScroll,[1,0,0,0]);
       for (const [layer,keys] of [[road,lanes],[camera,zooms],[dim,shades]]) {
         tracks.push(layer.animate(keys,{timeline:scrollTrack,fill:'both'}));
@@ -681,6 +683,23 @@
     return [Z, hero.tx*(1 - t), hero.ty*(1 - t)];
   }
 
+  let tileMap = [];
+  function roadOf(d) {
+    let t = null;
+    for (const m of tileMap) if (m.d <= d) t = m;
+    if (!t) return d;
+    const k = d - t.d;
+    return k <= t.len ? t.road + k*t.roadLen/t.len : t.road + t.roadLen + (k - t.len);
+  }
+  function distOfScroll(y) {
+    const s = Math.min(y, limit);
+    return s - stops.reduce((sum, stop) => sum + clamp(s - stop.start, stop.range), 0);
+  }
+  function scrollOfDist(d) {
+    let y = d;
+    for (const stop of stops) if (stop.start < y) y += stop.range;
+    return y;
+  }
   function laneX(distance) {
     let index = offsets.length - 1;
     while (index > 0 && offsets[index] > distance) index--;
@@ -742,6 +761,7 @@
       if (stop.studio.loading && (y < stop.start - 4*h || y > stop.start + stop.range + 2*h)) dropStudio(stop);
       else if (stop.studio.el && y > stop.start - 3*h && y < stop.start + stop.range && (!stop.studio.loading || stop.studio.variant !== (desktop.matches ? 'd' : 'p'))) loadStudio(stop);
     }
+    distance = roadOf(distance);
     if (offsets) for (let i = 0; i < plates.length; i++) if (plateState[i] === null && offsets[i] < distance + 1.6*viewHeight) preparePlate(i);
     for (const stop of stops) {
       if ((stop.alignWanted || stop.trackQueue?.length) && nearStop(stop)) settleAlign(stop);
@@ -990,7 +1010,7 @@
     if (!hit) return;
     const forward = scrollDir ? scrollDir > 0 : px - hit[0] > hit[1] - px;
     const to = Math.round(stop.start + (forward ? hit[1] + 1 : hit[0] - 1));
-    const from = y, start = performance.now(), duration = 280;
+    const from = y, start = performance.now(), duration = 200;
     let previous = from;
     cancelAnimationFrame(dissolving);
     function step(now) {
@@ -1048,7 +1068,7 @@
       const to = Math.round(active.start + at(active, p < .5 ? end : 1-end));
       if (Math.sign(to-from) !== direction) return;
       const start = performance.now();
-      const duration = Math.min(900, 300 + 1.4*Math.abs(to-from));
+      const duration = Math.min(560, 220 + .9*Math.abs(to-from));
       let previous = from;
       function settle(now) {
         if (touching || !moving || scrollY !== previous) return;
