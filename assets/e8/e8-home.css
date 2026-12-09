@@ -98,10 +98,6 @@
   .home .hero-facts { margin-top: 24px; padding-top: 16px; }
 }
 
-@media (max-width: 899.98px) and (orientation: portrait) {
-  .home .hero-more { position: relative; left: auto; bottom: auto; margin-top: 18px; }
-}
-
 .jcard {
   --jpad: 24px;
   position: absolute; z-index: 6; left: var(--rail); bottom: 56px; width: min(520px, 40vw);
@@ -141,28 +137,6 @@
 .studio-copy .jrail li.on .jseg i { transform: scaleX(.48); }
 
 .moving .jcard { will-change: transform, opacity; }
-.moving .stop .jcard:not(.studio-copy) { opacity: 0; transform: translate3d(0, 24px, 0);
-  transition: opacity 160ms cubic-bezier(.33,0,.2,1), transform 200ms cubic-bezier(.33,0,.2,1); }
-.moving .stop.actionable .jcard:not(.studio-copy) { opacity: 1; transform: none;
-  transition: opacity 260ms cubic-bezier(.22,1,.36,1), transform 360ms cubic-bezier(.22,1,.36,1); }
-.moving .stop .studio .studio-copy.jcard { opacity: 0; transform: translate3d(0, 16px, 0);
-  transition: opacity 160ms cubic-bezier(.33,0,.2,1), transform 200ms cubic-bezier(.33,0,.2,1); }
-.moving .stop .studio.up .studio-copy.jcard { opacity: 1; transform: none;
-  transition: opacity 260ms cubic-bezier(.22,1,.36,1) 120ms, transform 360ms cubic-bezier(.22,1,.36,1) 120ms; }
-.jnext { display: none; }
-.moving .jnext {
-  display: block; position: fixed; z-index: 8; left: var(--rail); bottom: calc(var(--phonebar, 0px) + 14px);
-  max-width: calc(100% - 2 * var(--rail)); margin: 0; padding: 10px 16px 11px 13px; border-left: 3px solid var(--accent);
-  border-radius: 3px 10px 10px 3px; background: #151817eb; color: var(--text-2); font: 600 14px/1.2 var(--font-text);
-  opacity: 0; transform: translate3d(0, 10px, 0); pointer-events: none;
-  transition: opacity 160ms cubic-bezier(.33,0,.2,1), transform 200ms cubic-bezier(.33,0,.2,1);
-}
-.moving .jnext b { display: block; margin-top: 5px; font: 800 30px/.92 var(--font-display); letter-spacing: var(--track-display);
-  text-transform: uppercase; color: var(--text-1); }
-.moving .jnext.on { opacity: 1; transform: none;
-  transition: opacity 260ms cubic-bezier(.22,1,.36,1) 80ms, transform 340ms cubic-bezier(.22,1,.36,1) 80ms; }
-@media (min-width: 900px) { .moving .jnext { bottom: 56px; padding: 12px 20px 13px 16px; } .moving .jnext b { font-size: 40px; } }
-@media (min-width: 600px) and (max-height: 520px) and (orientation: landscape) { .moving .jnext { bottom: calc(var(--phonebar, 0px) + 10px); } .moving .jnext b { font-size: 26px; } }
 .moving .stop .jcard:not(.studio-copy) :is(a, button) { pointer-events: none; }
 .moving .stop.actionable .jcard:not(.studio-copy) :is(a, button) { pointer-events: auto; }
 .moving .stop .studio-copy :is(a, button) { pointer-events: none; }
@@ -343,10 +317,9 @@ html:not(.moving) .studio .studio-copy.jcard { position: relative; left: auto; b
 }
 @media (prefers-reduced-motion: reduce) { .es-row { transition: none; } }
 
-.moving .tile:is([data-tile=T1], [data-tile=T2], [data-tile=T3], [data-tile=CARDS]) { aspect-ratio: auto; height: calc(.12 * var(--screen)); }
-.moving .tile[data-tile=T1] { height: calc(.06 * var(--screen)); }
-.home { --base: .615; --studio: .36; }
-@media (min-width: 900px), (min-width: 600px) and (max-height: 520px) and (orientation: landscape) { .home { --studio: .36; } }
+.moving .tile:is([data-tile=T1], [data-tile=T2], [data-tile=T3], [data-tile=CARDS]) { aspect-ratio: auto; height: calc(.3 * var(--screen)); }
+.moving .tile[data-tile=T1] { height: calc(.2 * var(--screen)); }   .home { --base: 1.0; --studio: .8; }
+@media (min-width: 900px), (min-width: 600px) and (max-height: 520px) and (orientation: landscape) { .home { --studio: .75; } }
 html:not(.moving) .tile:is([data-tile=T1], [data-tile=T2], [data-tile=T3]) { aspect-ratio: auto; height: min(36svh, 320px); overflow: hidden; }
 html:not(.moving) .tile:is([data-tile=T1], [data-tile=T2], [data-tile=T3]) .surface { object-fit: cover; object-position: 50% 50%; }
 html:not(.moving) .tile[data-tile=CARDS] { display: none; }
@@ -354,7 +327,9 @@ html:not(.moving) .tile[data-tile=CARDS] { display: none; }
 .moving #journey.in-stop :is(.leaf-drift, .car-dapple b) { animation-play-state: paused; }
 
 .home .e8-services { padding: var(--section-y, 96px) 0; }
-@media (max-width: 899.98px) { .home .e8-services { padding: 56px 0 0; } }   .home .quote {
+@media (max-width: 899.98px) { .home .e8-services { padding: 56px 0 64px; } }
+
+.home .quote {
   box-sizing: border-box; left: var(--rail); right: var(--rail); width: auto; padding: 24px 20px 20px;
   border-radius: var(--r-l, 16px); background: var(--paper, #f5f1e7); color: var(--ink-900, #191b1b);
   box-shadow: var(--shadow-paper); font-family: var(--font-text);
@@ -392,7 +367,8 @@ html:not(.moving) .tile[data-tile=CARDS] { display: none; }
 }
 @media (max-width: 599.98px) {
   .home .quote { top: 63%; }
-  .home #journey { z-index: 2; }                   .home .e8-services { padding-top: 156px; }   }
+  .home #journey { z-index: 2; }                   .home .e8-services { padding-top: 176px; }
+}
 .moving #journey { background: #101215; }
 .moving .drive-view { background: transparent; }
 @media (max-width: 359.98px) {
@@ -432,7 +408,8 @@ html.moving .home .quote.q-shown, html.moving .home .quote:focus-within, html.mo
   .home .quote .q-num { font-size: 30px; min-height: 44px; margin-top: 4px; }
   .home .quote .q-acts { margin-top: 6px; }
   .home .quote .q-acts .btn { min-height: 56px; font-size: 17px; }   .home .quote .q-social { margin-top: 8px; }
-  .home .quote .q-soc { min-height: 48px; }   }
+  .home .quote .q-soc { min-height: 44px; }
+}
 
 .home .e8-hero { --hx: var(--rail); }
 
@@ -440,5 +417,3 @@ html.moving .home .quote.q-shown, html.moving .home .quote:focus-within, html.mo
 .moving .dpf-smoke { display: block; position: absolute; left: 0; top: 0; z-index: 3; transform-origin: 0 0; opacity: 0;
   pointer-events: none; will-change: transform, opacity; }
 .moving canvas.leaf-drift { background: none; width: 100%; height: 100%; }
-
-@media (max-width: 599.98px) and (max-height: 700px) { .home .e8-services { padding-top: 204px; } }
