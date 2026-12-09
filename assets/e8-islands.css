@@ -362,3 +362,17 @@ a.e8m-row:active { background: var(--oil-700); }
   .e8p-th img, .e8p-item.is-sel .e8p-th img { transition: none; }
   [data-live] .e8f-item:not(.is-open) .e8f-ai, [data-live] .e8f-item.is-open .e8f-ai { transform: none; transition: none; }
 }
+
+button.e8p-row { box-sizing: border-box; width: 100%; margin: 0; border: 0; background: none; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; appearance: none; }
+button.e8p-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; background: var(--surface-selected); }
+@media (max-width: 899.98px) {
+  [data-live] .e8p-item.is-exp > button.e8p-row .e8p-chev { display: block; }
+  .e8p-nextlbl { margin: 14px 4px -8px; font: 600 14px/1.2 var(--font-text); color: var(--text-3); }
+}
+.e8m-back { visibility: hidden; }
+@media (max-width: 899.98px) { .e8f-end { padding-left: 0; padding-right: 0; } }
+@media (max-width: 899.98px) {
+  .e8p-chev { display: block; flex: none; width: 20px; height: 20px; visibility: hidden; }
+  [data-live] .e8p-chev { visibility: visible; }
+}
