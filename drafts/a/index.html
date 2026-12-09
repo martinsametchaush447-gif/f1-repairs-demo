@@ -14,15 +14,13 @@
 @font-face{font-family:Archivo;src:url(assets/archivo.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 :root{
   --oil-950:#0f1110;--oil-900:#191b1b;--oil-850:#202423;--oil-800:#272c2a;--oil-700:#303634;
-  --floor:#1a1d1c;--pool:32 37 35;
+  --floor:#202523;--bd:32 37 35;--warm:255 218 170;
   --cream-50:#f4f2eb;--cream-200:#c3c6bf;--cream-300:#a3a8a1;--paper:#f5f1e7;--ink-900:#191b1b;--ink-600:#4c504b;
   --signal-500:#c8102e;--signal-600:#b30e29;--signal-700:#a80d26;--line-control:#7d837f;
   --display:"Barlow Condensed",Impact,"Arial Narrow",sans-serif;
   --text:Archivo,"Helvetica Neue",Arial,sans-serif;
   --rail:clamp(20px,3.5vw,80px);
   --ease-out:cubic-bezier(.22,1,.36,1);
-  --mark:rgb(244 242 235 / .16);
-  --bar:0px;
 }
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;background:var(--oil-900)}
@@ -40,7 +38,7 @@ img{display:block;max-width:100%}
 
 /* ---------- header ---------- */
 .mast{position:relative;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:calc(14px + env(safe-area-inset-top,0px)) var(--rail) 14px;min-height:64px}
+  padding:calc(14px + env(safe-area-inset-top,0px)) var(--rail) 10px;min-height:64px}
 .mark{display:inline-flex;align-items:center;gap:9px;min-height:44px;text-decoration:none;font:800 21px/1 var(--text);letter-spacing:-.055em}
 .mark::before{content:"";width:3px;height:.94em;background:var(--signal-500)}
 .mast-actions{display:none;gap:8px}
@@ -58,91 +56,90 @@ img{display:block;max-width:100%}
 }
 
 /* ---------- hero ---------- */
-.hero{position:relative;z-index:2;padding:12px var(--rail) 0;max-width:1200px}
-.place{margin:0 0 14px;color:var(--cream-200);font:600 16px/1.3 var(--text);display:flex;align-items:center;gap:10px}
+.hero{position:relative;z-index:2;padding:6px var(--rail) 0;max-width:1200px}
+.place{margin:0 0 12px;color:var(--cream-200);font:600 16px/1.3 var(--text);display:flex;align-items:center;gap:10px}
 .place::before{content:"";width:22px;height:2px;background:var(--signal-500)}
 h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-transform:uppercase;letter-spacing:-.01em;text-wrap:balance;max-width:16ch}
-.lead{margin:18px 0 0;max-width:34ch;color:var(--cream-200);font-size:clamp(18px,.4vw + 16.5px,22px);line-height:1.45;text-wrap:pretty}
+.lead{display:none;margin:18px 0 0;max-width:34ch;color:var(--cream-200);font-size:clamp(18px,.4vw + 16.5px,22px);line-height:1.45;text-wrap:pretty}
 
-/* ---------- the floor run ---------- */
-.floor{position:relative;z-index:1;margin:0 auto;width:100%;max-width:560px;padding-top:var(--run-top)}
-.floor{--car:14%;--run-top:156px}
-.start{position:absolute;left:50%;top:calc(var(--run-top) * .62);width:0;height:0}
-.hint{position:absolute;left:50%;top:calc(var(--run-top) * .62);margin:0;transform:translate(calc(-100% - 46px),-50%);
-  color:var(--cream-300);font:600 14px/1.25 var(--text);letter-spacing:.01em;text-align:right;width:max-content;max-width:36vw}
+/* ---------- the floor run ----------
+   Phone: each row is [part | lane | name] or [name | lane | part]. The car drives the lane, so it threads between
+   each part and its name; the lane steps sideways row by row, which is the slalom. Every length is a share of the
+   floor's width, so the geometry scales from 360 to 600 px and the script only has to measure it. */
+.floor{position:relative;z-index:1;margin:0 auto;width:100%;max-width:600px;padding-top:var(--run-top);
+  --run-top:18px;--car:12%;--lw:max(108px,calc(36% - 32px));--lg:10px;--clr:16px;--slack:max(10px,2.4%);--rg:6px}
 .run{list-style:none;margin:0;padding:0;position:relative}
-.gate{position:relative;height:0;padding-top:var(--p);margin-top:var(--m)}
+.gate{position:relative;margin-top:var(--rg)}
 .gate:first-child{margin-top:0}
-.main{--p:50%;--r:.44;--m:14%}
-.small{--p:36%;--r:.44;--m:12.5%}
-.small.first-small{--m:13%}
-.main.L{--px:5.5%}.main.R{--px:44.5%}
-.small.L{--px:15.3%}.small.R{--px:48.7%}
-.gl{position:absolute;inset:0;display:block;text-decoration:none;pointer-events:none;outline:none}
+.main{--P:46%;--rg:max(8px,calc(4% - 8px))}
+.small{--P:37%;--rg:max(16px,calc(5.5% - 6px))}
+.gl{display:grid;align-items:center;text-decoration:none;pointer-events:none;outline:none;
+  --lane:calc(var(--car) * .836 + var(--clr) + var(--lg) - var(--P) * .03 + var(--slack))}
 .gl>*{pointer-events:auto}
-.bayk,.pic{position:absolute;top:0;left:var(--px);width:var(--p);aspect-ratio:1}
-.bayk{pointer-events:none;
-  --k:clamp(10px,3.6%,18px);
-  background:
-    linear-gradient(var(--mark),var(--mark)) 9% 9%/var(--k) 1.5px no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 9% 9%/1.5px var(--k) no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 91% 9%/var(--k) 1.5px no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 91% 9%/1.5px var(--k) no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 9% 91%/var(--k) 1.5px no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 9% 91%/1.5px var(--k) no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 91% 91%/var(--k) 1.5px no-repeat,
-    linear-gradient(var(--mark),var(--mark)) 91% 91%/1.5px var(--k) no-repeat}
-.pic{display:block;border-radius:50%}
-.pool{position:absolute;inset:-22%;border-radius:50%;
-  background:radial-gradient(closest-side,rgb(var(--pool)) 58%,rgb(var(--pool) / .55) 74%,rgb(var(--pool) / 0) 100%)}
-.glow{position:absolute;inset:-14%;border-radius:50%;opacity:0;
-  background:radial-gradient(closest-side,rgb(233 214 180 / .13),rgb(233 214 180 / .05) 60%,rgb(233 214 180 / 0) 100%)}
-.pic img{position:relative;width:100%;height:100%}   /* round fade is baked into the picture's alpha */
-.cap{position:absolute;top:7%;display:flex;flex-direction:column;gap:6px}
-.L .cap{left:calc(var(--px) + var(--p) * (.5 + var(--r)) + 3.5%);right:4%}
-.R .cap{left:4%;right:calc(100% - var(--px) - var(--p) * (.5 - var(--r)) + 3.5%);text-align:right;align-items:flex-end}
-.nm{font:600 clamp(19px,.3vw + 18px,22px)/1.22 var(--text);letter-spacing:-.01em;text-wrap:balance;
-  text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:rgb(244 242 235 / .34)}
-.main .nm{font:800 clamp(25px,2.6vw + 15px,42px)/.95 var(--display);text-transform:uppercase;letter-spacing:-.005em;text-decoration:none}
-.ds{color:var(--cream-200);font-size:16px;line-height:1.4;text-wrap:pretty}
-.more{margin-top:2px;font:600 16px/1.3 var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:rgb(244 242 235 / .38)}
-.gl:focus-visible .pic{outline:2px solid var(--cream-50);outline-offset:4px}
+.L .gl{grid-template-columns:calc(100% - 20px - var(--lw) - var(--lane) - var(--P)) var(--P) var(--lane) 1fr 20px}
+.R .gl{grid-template-columns:20px 1fr var(--lane) var(--P) calc(100% - 20px - var(--lw) - var(--lane) - var(--P))}
+.pic{position:relative;display:block;aspect-ratio:1;grid-row:1}
+.L .pic{grid-column:2}.R .pic{grid-column:4}
+.lp{position:absolute;z-index:1;left:-45%;width:190%;top:-22%;height:156%;pointer-events:none;opacity:.78;
+  background:radial-gradient(closest-side,rgb(var(--warm) / .32) 0%,rgb(var(--warm) / .304) 20%,rgb(var(--warm) / .25) 40%,rgb(var(--warm) / .154) 60%,rgb(var(--warm) / .058) 80%,rgb(var(--warm) / 0) 100%)}
+.bd{position:absolute;z-index:0;inset:-22%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,rgb(var(--bd)) 60%,rgb(var(--bd) / .72) 70%,rgb(var(--bd) / .4) 80%,rgb(var(--bd) / .14) 90%,rgb(var(--bd) / 0) 100%)}
+.lift{position:absolute;z-index:2;inset:0;display:block;border-radius:50%}
+.lift img{position:absolute;inset:0;width:100%;height:100%}
+.dm{position:absolute;inset:0;border-radius:50%;opacity:0;background:radial-gradient(circle closest-side,rgb(var(--bd)) 93%,rgb(var(--bd) / 0) 100%)}
+.lt{opacity:.78}
+.cap{position:relative;z-index:2;grid-row:1;display:flex;flex-direction:column;gap:5px;padding-block:6px}
+.L .cap{grid-column:4;text-align:left;align-items:flex-start}
+.gate:last-child .cap{align-self:start}
+.R .cap{grid-column:2;text-align:right;align-items:flex-end}
+.nm{font:600 18px/1.2 var(--text);letter-spacing:-.01em;text-wrap:balance;
+  text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgb(244 242 235 / .34)}
+.main .nm{font:800 22px/.98 var(--display);text-transform:uppercase;letter-spacing:0;text-decoration:none}
+.ds{color:var(--cream-200);font-size:16px;line-height:1.35;text-wrap:pretty}
+.gl:focus-visible .lift{outline:2px solid var(--cream-50);outline-offset:4px}
 @media (hover:hover) and (pointer:fine){
-  .gl:hover .nm,.gl:hover .more{text-decoration-color:var(--cream-50)}
+  .gl:hover .nm{text-decoration-color:var(--cream-50)}
 }
 
 /* finish: quote card and the parking bay */
-.finish{position:relative;margin-top:var(--finish-m);padding:0 4%}
-.finish{--finish-m:26%}
-.quote{position:relative;z-index:2;width:66%;background:var(--paper);color:var(--ink-900);border-radius:16px;padding:22px 18px 18px;
-  box-shadow:0 2px 4px rgb(8 10 10 / .18),0 12px 32px -8px rgb(8 10 10 / .45);scroll-margin-top:80px}
+.finish{position:relative;margin-top:var(--finish-m);padding:0 20px}
+.finish{--finish-m:24%}
+.quote{position:relative;z-index:2;width:64%;background:var(--paper);color:var(--ink-900);border-radius:16px;padding:22px 18px 18px;
+  box-shadow:0 2px 4px rgb(8 10 10 / .18),0 12px 32px -8px rgb(8 10 10 / .45);scroll-margin-top:96px}
 .quote h2{margin:0;font:800 clamp(28px,2.4vw + 18px,46px)/.95 var(--display);text-transform:uppercase;letter-spacing:-.01em;text-wrap:balance}
 .quote p{margin:10px 0 0;color:var(--ink-600);font-size:16px;line-height:1.45}
 .quote .num{display:inline-flex;align-items:center;min-height:48px;margin-top:8px;text-decoration:none;
   font:800 clamp(28px,2.2vw + 21px,52px)/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap}
 .quote .btn{width:100%;margin-top:6px}
-.bay{position:absolute;right:calc(4% + var(--car) * .1);top:50%;width:calc(var(--car) * 1.4);aspect-ratio:2/3;margin-top:calc(var(--car) * -1.05);
+.bay{position:absolute;left:calc(20px + (100% - 40px) * .64 + 16px);top:50%;width:calc(var(--car) * 1.45);aspect-ratio:2/3;margin-top:calc(var(--car) * -1.05);
   border:2px solid rgb(244 242 235 / .2);border-top:0;border-radius:0 0 3px 3px}
 .bay::before{content:"";position:absolute;left:50%;bottom:10px;width:34%;height:3px;transform:translateX(-50%);background:rgb(244 242 235 / .2);border-radius:2px}
+.bay::after{content:"";position:absolute;left:-60%;right:-60%;top:-30%;bottom:-20%;z-index:-1;border-radius:50%;
+  background:radial-gradient(closest-side,rgb(var(--warm) / .12),rgb(var(--warm) / .05) 55%,rgb(var(--warm) / 0) 100%)}
 
-/* the car: same sprite as the live site, nose pointing down the page */
+/* the car: same sprite as the live site, nose pointing down the page. Without the script it is parked mid-turn
+   between the first two services (the same frame the animated page opens on). */
 .rig{position:absolute;inset:0;pointer-events:none;z-index:5;contain:layout style}
-.car,.car-shadow,.trail i{position:absolute;left:0;top:0;will-change:transform}
-.car{width:var(--car);aspect-ratio:384/737;left:calc(50% - var(--car) / 2);top:calc(var(--run-top) * .62);transform:translateY(-50%)}
+.car,.car-shadow,.trail i{position:absolute;left:0;top:0}
+.car{width:var(--car);aspect-ratio:384/737;left:calc(50% - var(--car) / 2);top:var(--run-top);
+  margin-top:calc(var(--P1) - var(--car) * .96 + var(--rg) / 2);transform:rotate(.5rad);--P1:46%}
 .car img{width:100%;height:100%}
-.car-shadow{width:calc(var(--car) * 512 / 384);aspect-ratio:512/865;left:calc(50% - var(--car) * 256 / 384);top:calc(var(--run-top) * .62);
-  transform:translate(3px,calc(-50% + 7px))}
+.car-shadow{width:calc(var(--car) * 512 / 384);aspect-ratio:512/865;left:calc(50% - var(--car) * 256 / 384);top:var(--run-top);
+  margin-top:calc(46% - var(--car) * 1.126 + var(--rg) / 2);transform:translate(3px,7px) rotate(.5rad)}
 .car-shadow img{width:100%;height:100%}
 .trail{display:none}
 .trail i{width:6px;height:16px;border-radius:3px;opacity:0;
   background:radial-gradient(closest-side,rgb(255 92 104 / .9),rgb(200 16 46 / .45) 55%,rgb(200 16 46 / 0) 100%)}
 
+/* progress: quiet "3 of 11" under the header, top right; follows the car */
+.count{display:none}
+
 /* ---------- footer and call bar ---------- */
-.foot{position:relative;z-index:2;padding:56px var(--rail) calc(110px + env(safe-area-inset-bottom,0px));color:var(--cream-200);font-size:16px;line-height:1.5}
+.foot{position:relative;z-index:2;padding:36px var(--rail) calc(104px + env(safe-area-inset-bottom,0px));color:var(--cream-200);font-size:16px;line-height:1.5}
 .foot strong{display:block;color:var(--cream-50);font:800 21px/1.2 var(--text);letter-spacing:-.055em;margin-bottom:8px}
 .foot address{font-style:normal}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
-.foot .draft{margin-top:24px;color:var(--cream-300);font-size:14px}
+.foot .draft{margin-top:16px;color:var(--cream-300);font-size:14px}
 .callbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1.35fr 1fr;gap:8px;
   padding:10px var(--rail) calc(10px + env(safe-area-inset-bottom,0px));background:rgb(20 22 22 / .96);
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .06),0 -12px 32px -8px rgb(0 0 0 / .6);transition:transform 300ms var(--ease-out)}
@@ -151,48 +148,51 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
 
 /* ---------- drive mode (JS on, motion allowed) ---------- */
 .drive .trail{display:block}
-.drive .car,.drive .car-shadow{left:0;top:0}
-.drive .pic{opacity:.42}
-.drive .near .pic,.drive .near .glow{will-change:transform,opacity}
-.hint{display:none}
-.drive .hint{display:block;will-change:opacity}
-.drive .cap{opacity:0;transform:translateX(var(--from,14px));pointer-events:none;
-  transition:opacity 180ms var(--ease-out),transform 220ms var(--ease-out)}
-.drive .L .cap{--from:-14px}
-.drive .R .cap{--from:14px}
-.drive .told .cap{opacity:1;transform:none;pointer-events:auto;transition:opacity 380ms var(--ease-out),transform 460ms var(--ease-out)}
-.drive .blocked .cap{transition:none;opacity:0}
-.drive .gl:focus-visible .cap{opacity:1;transform:none}
+.drive .car,.drive .car-shadow{left:0;top:0;margin-top:0;transform:none;will-change:transform}
+.drive .trail i{will-change:transform,opacity}
+.drive .dm{opacity:.42}
+.drive .lp,.drive .lt{opacity:.26}
+.drive .cap{opacity:.6}
+.drive .near .lp,.drive .near .lt,.drive .near .dm,.drive .near .cap{will-change:opacity}
+.drive .near .lift{will-change:transform}
+.drive .gl:focus-visible .cap{opacity:1}
+.drive .count{display:flex;position:fixed;z-index:25;top:calc(22px + env(safe-area-inset-top,0px));right:var(--rail);align-items:center;gap:5px;height:28px;padding:0 10px;
+  border-radius:999px;background:rgb(29 33 32 / .97);box-shadow:inset 0 0 0 1px rgb(244 242 235 / .12),0 6px 16px -6px rgb(0 0 0 / .7);
+  color:var(--cream-200);font:600 14px/1 var(--text);letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;
+  pointer-events:none;will-change:transform,opacity}
+.count b{display:inline-block;min-width:2ch;text-align:right;color:var(--cream-50);font-weight:600}
 
-/* ---------- desktop ---------- */
+/* ---------- desktop: the parts zig-zag down the middle like slalom poles, names on their outer side ---------- */
 @media (min-width:900px){
-  body{font-size:18px}
   .page{--tile:360px;background-position:calc(50% + 0px) 0}
   .mast{position:sticky;top:0;background:rgb(25 27 27 / .94);box-shadow:inset 0 -1px 0 rgb(255 255 255 / .05);padding-block:12px;min-height:72px}
   .mast-actions{display:flex}
-  .hero{margin:0 auto;padding:56px var(--rail) 0;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:56px;align-items:end}
-  h1{font-size:clamp(64px,5.6vw,96px);max-width:15ch}
-  .hero .lead{margin:0 0 10px}
-  .floor{max-width:1120px;padding-inline:var(--rail);--car:7.4%;--run-top:220px}
-  .run{margin:0}
-  .main{--p:28%;--m:7%}
-  .small{--p:21%;--m:6.5%}
-  .small.first-small{--m:6.5%}
-  .main.L{--px:26%}.main.R{--px:46%}
-  .small.L{--px:30.5%}.small.R{--px:48.5%}
-  .L .cap{left:auto;right:calc(100% - var(--px) - var(--p) * (.5 - var(--r)) + 3%);width:min(300px,calc(var(--px) + var(--p) * (.5 - var(--r)) - 3%));text-align:right;align-items:flex-end}
-  .R .cap{right:auto;left:calc(var(--px) + var(--p) * (.5 + var(--r)) + 3%);width:min(300px,calc(100% - var(--px) - var(--p) * (.5 + var(--r)) - 3%));text-align:left;align-items:flex-start}
-  .cap{top:18%}
-  .drive .L .cap{--from:14px}
-  .drive .R .cap{--from:-14px}
-  .finish{--finish-m:8%;padding:0}
-  .quote{width:min(420px,36%);margin-left:22%;padding:32px 28px 26px}
-  .bay{right:auto;left:calc(64% - var(--car) * .7)}
+  .hero{margin:0 auto;padding:44px var(--rail) 0;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:56px;align-items:end}
+  h1{font-size:clamp(60px,5vw,84px);max-width:20ch}
+  .lead{display:block;margin:0 0 6px}
+  .floor{max-width:1200px;padding-inline:var(--rail);--run-top:36px;--car:6.6%;--clr:24px;--rg:2.5%}
+  .main{--P:25%;--rg:4%}
+  .small{--P:20%;--rg:6.3%}
+  .gl{--off:calc(var(--P) * .4)}
+  .L .gl{grid-template-columns:1fr minmax(0,300px) 32px var(--P) calc(50% + var(--off) - var(--P) / 2)}
+  .R .gl{grid-template-columns:calc(50% + var(--off) - var(--P) / 2) var(--P) 32px minmax(0,300px) 1fr}
+  .L .pic{grid-column:4}.R .pic{grid-column:2}
+  .L .cap{grid-column:2;text-align:right;align-items:flex-end}
+  .R .cap{grid-column:4;text-align:left;align-items:flex-start}
+  .nm{font-size:22px}
+  .main .nm{font-size:clamp(30px,1.6vw + 12px,40px)}
+  .ds{font-size:18px;max-width:30ch}
+  .finish{--finish-m:4%;padding:0}
+  .quote{width:min(420px,36%);margin-left:calc(50.6% - 8px - min(420px,36%));padding:32px 28px 26px}
+  .bay{right:auto;left:calc(50.6% + 24px)}
+  .car{margin-top:calc((100% - 2 * var(--rail)) * .27 - var(--car) * .96);transform:rotate(.74rad)}
+  .car-shadow{margin-top:calc((100% - 2 * var(--rail)) * .27 - var(--car) * 1.126);transform:translate(3px,7px) rotate(.74rad)}
   .callbar{display:none}
-  .foot{padding-bottom:64px;display:flex;justify-content:space-between;align-items:flex-end;max-width:1200px;margin:0 auto}
+  .foot{padding-bottom:56px;display:flex;justify-content:space-between;align-items:flex-end;max-width:1200px;margin:0 auto}
+  .drive .count{top:84px}
+  .gate:last-child .cap{align-self:center}
 }
 @media (max-width:374px){
-  .hint{display:none}
   .callbar svg{display:none}
   .ds{font-size:15.5px}
 }
@@ -216,6 +216,7 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
     <a class="btn btn-red" href="tel:01905905830"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Call 01905 905830</a>
   </nav>
 </header>
+<div class="count" aria-hidden="true"><b>1</b> of 11</div>
 
 <main>
   <section class="hero" aria-labelledby="hero-h">
@@ -228,62 +229,49 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
 
   <section class="floor" id="services" aria-labelledby="services-h">
     <h2 id="services-h" class="vh">All 11 services</h2>
-    <div class="start" aria-hidden="true"></div>
-    <p class="hint" aria-hidden="true">Scroll to drive past all 11 services</p>
     <ol class="run">
       <li class="gate main L" data-key="ecu"><a class="gl" href="https://f1repairs.com/ecu-remapping-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/ecu-remapping-480.webp" srcset="assets/ecu-remapping-480.webp 480w, assets/ecu-remapping-1024.webp 1024w" sizes="(min-width: 900px) 300px, 50vw" width="480" height="480" alt="" decoding="async"></span>
-        <span class="cap"><span class="nm">ECU remapping</span><span class="ds">Software that sets how your engine responds.</span><span class="more">Read more</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/ecu-remapping-480.webp" srcset="assets/ecu-remapping-480.webp 480w, assets/ecu-remapping-1024.webp 1024w" sizes="(min-width: 900px) 300px, 46vw" width="480" height="480" alt="" decoding="async"><span class="dm"></span><img class="lt" src="assets/ecu-remapping-light-480.webp" width="480" height="480" alt="" decoding="async"></span></span>
+        <span class="cap"><span class="nm">ECU remapping</span><span class="ds">Want a different response from&nbsp;the accelerator?</span></span>
       </a></li>
       <li class="gate main R" data-key="engine"><a class="gl" href="https://f1repairs.com/engine-diagnostics-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/engine-diagnostics-480.webp" srcset="assets/engine-diagnostics-480.webp 480w, assets/engine-diagnostics-1024.webp 1024w" sizes="(min-width: 900px) 300px, 50vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Engine diagnostics and repairs</span><span class="ds">Warning light, smoke or lost power.</span><span class="more">Read more</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/engine-diagnostics-480.webp" srcset="assets/engine-diagnostics-480.webp 480w, assets/engine-diagnostics-1024.webp 1024w" sizes="(min-width: 900px) 300px, 46vw" width="480" height="480" alt="" decoding="async"><span class="dm"></span><img class="lt" src="assets/engine-diagnostics-light-480.webp" width="480" height="480" alt="" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Engine diagnostics and repairs</span><span class="ds">Warning light, smoke or a loss of power?</span></span>
       </a></li>
       <li class="gate main L" data-key="gearbox"><a class="gl" href="https://f1repairs.com/gearbox-clutch-repairs-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/gearbox-clutch-480.webp" srcset="assets/gearbox-clutch-480.webp 480w, assets/gearbox-clutch-1024.webp 1024w" sizes="(min-width: 900px) 300px, 50vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Gearbox and clutch repairs</span><span class="ds">Slipping, judder or gears that are hard to select.</span><span class="more">Read more</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/gearbox-clutch-480.webp" srcset="assets/gearbox-clutch-480.webp 480w, assets/gearbox-clutch-1024.webp 1024w" sizes="(min-width: 900px) 300px, 46vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/gearbox-clutch-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Gearbox and clutch repairs</span><span class="ds">Gears hard to engage, or revs rising without picking up speed?</span></span>
       </a></li>
       <li class="gate main R" data-key="dpf"><a class="gl" href="https://f1repairs.com/dpf-cleaning-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/dpf-cleaning-480.webp" srcset="assets/dpf-cleaning-480.webp 480w, assets/dpf-cleaning-1024.webp 1024w" sizes="(min-width: 900px) 300px, 50vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">DPF solutions</span><span class="ds">Smoke, lost power or a DPF light that keeps coming back.</span><span class="more">Read more</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/dpf-cleaning-480.webp" srcset="assets/dpf-cleaning-480.webp 480w, assets/dpf-cleaning-1024.webp 1024w" sizes="(min-width: 900px) 300px, 46vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/dpf-cleaning-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">DPF solutions</span><span class="ds">A DPF light that keeps coming back.</span></span>
       </a></li>
-      <li class="gate small L first-small" data-key="brakes"><a class="gl" href="https://f1repairs.com/brake-repairs-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/brakes-480.webp" srcset="assets/brakes-480.webp 480w, assets/brakes-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Brake repairs</span><span class="ds">Squeal, grind or a soft pedal.</span></span>
+      <li class="gate small L" data-key="brakes"><a class="gl" href="https://f1repairs.com/brake-repairs-worcester/">
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/brakes-480.webp" srcset="assets/brakes-480.webp 480w, assets/brakes-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/brakes-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Brake repairs</span><span class="ds">Squealing, grinding or a soft pedal?</span></span>
       </a></li>
       <li class="gate small R" data-key="battery"><a class="gl" href="https://f1repairs.com/car-battery-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/battery-480.webp" srcset="assets/battery-480.webp 480w, assets/battery-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Car battery checks</span><span class="ds">Slow start or a flat battery.</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/battery-480.webp" srcset="assets/battery-480.webp 480w, assets/battery-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/battery-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Car battery checks</span><span class="ds">Slow to start, or nothing at all?</span></span>
       </a></li>
       <li class="gate small L" data-key="electrical"><a class="gl" href="https://f1repairs.com/car-electrical-repairs-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/electrical-480.webp" srcset="assets/electrical-480.webp 480w, assets/electrical-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Car electrical repairs</span><span class="ds">Lights, switches and warning lamps.</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/electrical-480.webp" srcset="assets/electrical-480.webp 480w, assets/electrical-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/electrical-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Car electrical repairs</span><span class="ds">Lights, switches, warning lamps or starting trouble?</span></span>
       </a></li>
       <li class="gate small R" data-key="servicing"><a class="gl" href="https://f1repairs.com/car-servicing-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/servicing-oil-480.webp" srcset="assets/servicing-oil-480.webp 480w, assets/servicing-oil-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Servicing and oil change</span><span class="ds">When a service or oil change is due.</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/servicing-oil-480.webp" srcset="assets/servicing-oil-480.webp 480w, assets/servicing-oil-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/servicing-oil-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Servicing and oil change</span><span class="ds">Service or oil change due?</span></span>
       </a></li>
       <li class="gate small L" data-key="filters"><a class="gl" href="https://f1repairs.com/air-cabin-filter-replacement-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/air-cabin-filter-480.webp" srcset="assets/air-cabin-filter-480.webp 480w, assets/air-cabin-filter-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Air and cabin filter replacement</span><span class="ds">Engine air and cabin filters.</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/air-cabin-filter-480.webp" srcset="assets/air-cabin-filter-480.webp 480w, assets/air-cabin-filter-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/air-cabin-filter-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Air and cabin filter replacement</span><span class="ds">Engine air filter and cabin filter.</span></span>
       </a></li>
       <li class="gate small R" data-key="steering"><a class="gl" href="https://f1repairs.com/steering-suspension-repairs-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/steering-suspension-480.webp" srcset="assets/steering-suspension-480.webp 480w, assets/steering-suspension-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
-        <span class="cap"><span class="nm">Steering and suspension repair</span><span class="ds">Knocks, pulling or loose steering.</span></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/steering-suspension-480.webp" srcset="assets/steering-suspension-480.webp 480w, assets/steering-suspension-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/steering-suspension-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
+        <span class="cap"><span class="nm">Steering and suspension repair</span><span class="ds">Knocks, loose steering or pulling to one side?</span></span>
       </a></li>
       <li class="gate small L" data-key="recovery"><a class="gl" href="https://f1repairs.com/vehicle-recovery-worcester/">
-        <span class="bayk" aria-hidden="true"></span>
-        <span class="pic"><span class="pool"></span><span class="glow"></span><img src="assets/vehicle-recovery-framed-480.webp" srcset="assets/vehicle-recovery-framed-480.webp 480w, assets/vehicle-recovery-framed-1024.webp 1024w" sizes="(min-width: 900px) 220px, 36vw" width="480" height="480" alt="" loading="lazy" decoding="async"></span>
+        <span class="pic"><span class="bd"></span><span class="lp"></span><span class="lift"><img src="assets/vehicle-recovery-framed-480.webp" srcset="assets/vehicle-recovery-framed-480.webp 480w, assets/vehicle-recovery-framed-1024.webp 1024w" sizes="(min-width: 900px) 240px, 37vw" width="480" height="480" alt="" loading="lazy" decoding="async"><span class="dm"></span><img class="lt" src="assets/vehicle-recovery-framed-light-480.webp" width="480" height="480" alt="" loading="lazy" decoding="async"></span></span>
         <span class="cap"><span class="nm">Vehicle recovery</span><span class="ds">Call to check availability.</span></span>
       </a></li>
     </ol>
@@ -325,8 +313,9 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
 
 <script>
 /* Slalom: the car's position is a pure function of scroll. One rAF loop reads scrollY, maps it to a distance down
-   the floor, eases toward it (tau 60 ms) and writes transforms and opacities only. The path is rebuilt from the
-   measured gate positions on every size change, then checked so the car never touches a part or leaves the frame. */
+   the floor, eases toward it (with a hard cap on how far it may trail) and writes transforms and opacities only.
+   The path is rebuilt from the measured layout on every size change, then checked so the car keeps its clearance
+   to every part, every name, the quote card and the screen edges. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -337,18 +326,19 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
   var car = floor.querySelector('.car');
   var shade = floor.querySelector('.car-shadow');
   var dots = Array.prototype.slice.call(floor.querySelectorAll('.trail i'));
-  var startEl = floor.querySelector('.start');
   var bayEl = floor.querySelector('.bay');
   var quoteEl = floor.querySelector('.quote');
-  var hint = floor.querySelector('.hint');
   var bar = document.querySelector('.callbar');
+  var mast = document.querySelector('.mast');
+  var count = document.querySelector('.count');
+  var countNum = count.querySelector('b');
   var probeS = document.querySelector('.probe-s');
   var probeL = document.querySelector('.probe-l');
 
-  var G = null;              // geometry built from the layout
-  var shown = NaN, lastT = 0, velS = 0, prevShown = NaN;
-  var lastKey = '';
-  var report = window.__slalom = {builds: 0, violations: [], minClear: Infinity, edgeMin: Infinity};
+  var TAU = 45, FLOOR_RATE = 0.4;      // chase: exponential (ms) plus a constant-rate floor (px/ms) so it always lands
+  var G = null;
+  var shown = NaN, lastT = 0, velS = 0, prevShown = NaN, lastKey = '', curN = -1, countKey = '';
+  var report = window.__slalom = {builds: 0, violations: [], minPart: Infinity, minCap: Infinity, edgeMin: Infinity, maxLag: 0};
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function smooth(e0, e1, x) { var t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
@@ -361,52 +351,44 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
   }
 
   /* ---------- path: x as a function of y through the apex points (cosine ease between them) ---------- */
-  function pathAt(P, y) {
-    var w = P.pts, n = w.length;
-    if (y <= w[0].y) return {x: w[0].x, h: 0};
-    if (y >= w[n - 1].y) return {x: w[n - 1].x, h: 0};
+  function pathAt(pts, y) {
+    var n = pts.length;
+    if (y <= pts[0].y) return {x: pts[0].x, h: 0};
+    if (y >= pts[n - 1].y) return {x: pts[n - 1].x, h: 0};
     var lo = 0, hi = n - 1;
-    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (w[mid].y <= y) lo = mid; else hi = mid; }
-    var a = w[lo], b = w[hi], L = b.y - a.y, t = (y - a.y) / L;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (pts[mid].y <= y) lo = mid; else hi = mid; }
+    var a = pts[lo], b = pts[hi], L = b.y - a.y, t = (y - a.y) / L;
     var x = a.x + (b.x - a.x) * (1 - Math.cos(Math.PI * t)) / 2;
     var dxdy = (b.x - a.x) * Math.PI * Math.sin(Math.PI * t) / (2 * L);
-    // CSS rotate for a nose-down sprite moving along (dx, dy): -atan2(dx, dy)
-    return {x: x, h: -Math.atan(dxdy)};
+    return {x: x, h: -Math.atan(dxdy)};          // CSS rotate for a nose-down sprite moving along (dx, dy)
   }
 
-  // distance from point (px,py) to the car rectangle centred at (cx,cy) with heading h (nose down)
-  function rectDist(cx, cy, h, hw, hl, px, py) {
+  function corners(cx, cy, h, hw, hl) {
     var c = Math.cos(h), s = Math.sin(h);
-    var dx = px - cx, dy = py - cy;
-    // world -> car local (undo rotate(h))
+    return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(function (p) { return [cx + c * p[0] - s * p[1], cy + s * p[0] + c * p[1]]; });
+  }
+  // distance from the car rectangle to a point
+  function rectDist(cx, cy, h, hw, hl, px, py) {
+    var c = Math.cos(h), s = Math.sin(h), dx = px - cx, dy = py - cy;
     var lx = c * dx + s * dy, ly = -s * dx + c * dy;
     var ex = Math.max(Math.abs(lx) - hw, 0), ey = Math.max(Math.abs(ly) - hl, 0);
     return Math.sqrt(ex * ex + ey * ey);
   }
-  function rectCorners(cx, cy, h, hw, hl) {
-    var c = Math.cos(h), s = Math.sin(h), out = [];
-    [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].forEach(function (p) {
-      out.push([cx + c * p[0] - s * p[1], cy + s * p[0] + c * p[1]]);
-    });
-    return out;
-  }
-  // car rectangle vs axis-aligned box (separating axis test, with margin)
-  function rectHitsBox(cx, cy, h, hw, hl, b, m) {
-    var cs = rectCorners(cx, cy, h, hw, hl);
-    var x0 = b.x - m, x1 = b.x + b.w + m, y0 = b.y - m, y1 = b.y + b.h + m;
-    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    cs.forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
-    if (maxX < x0 || minX > x1 || maxY < y0 || minY > y1) return false;
-    var c = Math.cos(h), s = Math.sin(h);
-    var axes = [[c, s], [-s, c]];
-    var bc = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    for (var i = 0; i < 2; i++) {
-      var ax = axes[i], r = i === 0 ? hw : hl, cc = cx * ax[0] + cy * ax[1];
-      var bmin = Infinity, bmax = -Infinity;
-      bc.forEach(function (p) { var d = p[0] * ax[0] + p[1] * ax[1]; bmin = Math.min(bmin, d); bmax = Math.max(bmax, d); });
-      if (bmax < cc - r || bmin > cc + r) return false;
+  // signed gap between the car rectangle and an axis-aligned box (separating axes; negative = overlap depth)
+  function rectBoxGap(cx, cy, h, hw, hl, b) {
+    var cs = corners(cx, cy, h, hw, hl), c = Math.cos(h), s = Math.sin(h);
+    var bc = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
+    var axes = [[1, 0], [0, 1], [c, s], [-s, c]], best = -Infinity;
+    for (var i = 0; i < 4; i++) {
+      var ax = axes[i], a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (var k = 0; k < 4; k++) {
+        var p = cs[k][0] * ax[0] + cs[k][1] * ax[1], q = bc[k][0] * ax[0] + bc[k][1] * ax[1];
+        if (p < a0) a0 = p; if (p > a1) a1 = p; if (q < b0) b0 = q; if (q > b1) b1 = q;
+      }
+      var g = Math.max(b0 - a1, a0 - b1);
+      if (g > best) best = g;
     }
-    return true;
+    return best;
   }
 
   function build() {
@@ -414,119 +396,178 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
     var carW = car.offsetWidth, carH = car.offsetHeight;
     var hw = carW * 0.836 / 2, hl = carH * 0.943 / 2;          // visible body inside the sprite box
     var desk = W >= 860;
-    var clear = Math.max(8, W * (desk ? 0.012 : 0.02));        // gap kept between car and a part
-    var edge = Math.max(6, W * 0.015);                          // gap kept to the screen edge
-    var sidePad = parseFloat(getComputedStyle(floor).paddingLeft) || 0;
-    var minX = Math.max(edge, sidePad * 0.25) , maxX = W - minX;
+    var cs = getComputedStyle(floor);
+    var clear = parseFloat(cs.getPropertyValue('--clr')) || 16; // gap kept between car and a part
+    var capGap = parseFloat(cs.getPropertyValue('--lg')) || 10; // gap kept between car and a name
+    var fl = floor.getBoundingClientRect().left + window.scrollX;
+    var vw = document.documentElement.clientWidth;
+    var edge = 24;                                              // gap kept to the screen edges
+    var minX = Math.max(edge - fl, 0) , maxX = Math.min(vw - fl - edge, W);
 
     var gates = gateEls.map(function (g) {
-      var p = off(g.querySelector('.pic'));
-      var cap = off(g.querySelector('.cap'));
-      var r = p.w * 0.44;
-      var side = g.classList.contains('L') ? 1 : -1;            // L gate: car passes on its right
-      return {el: g, pic: g.querySelector('.pic'), glow: g.querySelector('.glow'), cx: p.x + p.w / 2, cy: p.y + p.h / 2, r: r, side: side, cap: cap, main: g.classList.contains('main')};
+      var picEl = g.querySelector('.pic'), p = off(picEl), cap = off(g.querySelector('.cap'));
+      var r = p.w * 0.47;                                        // the picture's visible disc
+      var side = g.classList.contains('L') ? 1 : -1;            // L row: car passes on the part's right
+      return {el: g, lift: g.querySelector('.lift'), lp: g.querySelector('.lp'), lt: g.querySelector('.lt'),
+        dm: g.querySelector('.dm'), capEl: g.querySelector('.cap'),
+        cx: p.x + p.w / 2, cy: p.y + p.h / 2, r: r, side: side, cap: cap, row: off(g), main: g.classList.contains('main')};
     });
-    var st = off(startEl), bay = off(bayEl), q = off(quoteEl);   // none of these carry transforms
-    var sx = st.x, sy = st.y;
-    var ex = bay.x + bay.w / 2, ey = bay.y + bay.h - 14 - hl;  // nose stops just short of the bay's stop line
-
-    // apex for each gate: hug the part on the open side, plus a little swing
-    var swing = W * (desk ? 0.035 : 0.03);
     gates.forEach(function (g) {
-      var x = g.cx + g.side * (g.r + clear + hw + swing);
-      g.ax = clamp(x, minX + hw, maxX - hw);
-      g.ay = g.cy + g.r * 0.12;
+      var lo, hi;
+      if (g.side > 0) {
+        lo = g.cx + g.r + clear + hw;
+        hi = (g.cap.x > g.cx ? g.cap.x - capGap - hw : maxX - hw);
+      } else {
+        hi = g.cx - g.r - clear - hw;
+        lo = (g.cap.x < g.cx ? g.cap.x + g.cap.w + capGap + hw : minX + hw);
+      }
+      lo = Math.max(lo, minX + hw); hi = Math.min(hi, maxX - hw);
+      var capSide = g.side > 0 ? g.cap.x > g.cx : g.cap.x < g.cx;
+      // hug the part's side of the lane: the disc curves away as the car turns, while the name is a box and the
+      // car's tail swings out toward it on the way out of the turn
+      var hug = capSide ? Math.min((hi - lo) * 0.25, 3) : Math.min(hi - lo, W * 0.012);
+      var x = g.side > 0 ? lo + hug : hi - hug;
+      g.ax = x; g.ay = g.cy; g.room = hi - lo;
     });
 
-    function makePts() {
-      var pts = [{x: sx, y: sy}];
-      gates.forEach(function (g) { pts.push({x: g.ax, y: g.ay}); });
-      pts.push({x: ex, y: ey - carH * 1.05});                  // straighten up before the bay
-      pts.push({x: ex, y: ey});
-      return {pts: pts};
-    }
-
-    // check the whole run: parts, quote card, screen edges. Nudge apexes outward (then later) until clean.
-    var P = makePts(), worst = null, iter = 0, minClear = Infinity, edgeMin = Infinity;
+    var bay = off(bayEl), q = off(quoteEl);
     var qBox = {x: q.x, y: q.y, w: q.w, h: q.h};
-    for (iter = 0; iter < 60; iter++) {
-      worst = null; minClear = Infinity; edgeMin = Infinity;
-      for (var y = sy; y <= ey; y += 2) {
-        var pt = pathAt(P, y);
+    var ex = bay.x + bay.w / 2, ey = bay.y + bay.h - 12 - hl;   // nose stops just short of the bay's stop line
+    var g0 = gates[0], g1 = gates[1], gl = gates[gates.length - 1];
+    var lead = Math.max(120, (g1.ay - g0.ay) * 0.7);
+    // after the last service: straight on until clear of its picture and name, then across into the bay
+    var clearY = Math.max(gl.cap.y + gl.cap.h + capGap, gl.cy + gl.r * 0.55) + hl;
+
+    var pts = [{x: g0.ax, y: g0.ay - lead, fixed: true}];
+    gates.forEach(function (g) { pts.push({x: g.ax, y: g.ay, g: g}); });
+    pts.push({x: gl.ax, y: Math.max(clearY, gl.ay + 20), tail: true});
+    pts.push({x: ex, y: ey - carH * 0.75, pre: true});
+    pts.push({x: ex, y: ey, fixed: true});
+
+    var caps = gates.map(function (g) { return g.cap; });
+    // clearance of one path segment (pts[j] -> pts[j+1]): parts (target `clear`), names (target capGap),
+    // quote card (target 8), screen edges. score < 0 means a rule is broken by that many px.
+    function segEval(j) {
+      var a = pts[j], b = pts[j + 1], res = {score: Infinity, part: Infinity, cap: Infinity, quote: Infinity, edge: Infinity, y: a.y};
+      if (b.y <= a.y) { res.score = -99; return res; }
+      for (var y = a.y; y <= b.y; y += 2) {
+        var t = (y - a.y) / (b.y - a.y);
+        var x = a.x + (b.x - a.x) * (1 - Math.cos(Math.PI * t)) / 2;
+        var h = -Math.atan((b.x - a.x) * Math.PI * Math.sin(Math.PI * t) / (2 * (b.y - a.y)));
         for (var k = 0; k < gates.length; k++) {
           var g = gates[k];
-          if (Math.abs(g.cy - y) > g.r + hl + hw + 40) continue;
-          var d = rectDist(pt.x, y, pt.h, hw, hl, g.cx, g.cy) - g.r;
-          if (d < minClear) minClear = d;
-          if (d < clear * 0.6 && (!worst || d < worst.d)) worst = {k: k, d: d, y: y};
+          if (Math.abs(g.cy - y) < g.r + hl + hw + 30) {
+            var d = rectDist(x, y, h, hw, hl, g.cx, g.cy) - g.r;
+            if (d < res.part) res.part = d;
+            if (d - clear < res.score) { res.score = d - clear; res.y = y; res.kind = 'part'; res.k = k; }
+          }
+          var c = caps[k];
+          if (y + hl + hw + 20 > c.y && y - hl - hw - 20 < c.y + c.h) {
+            var dc = rectBoxGap(x, y, h, hw, hl, c);
+            if (dc < res.cap) res.cap = dc;
+            if (dc - capGap < res.score) { res.score = dc - capGap; res.y = y; res.kind = 'cap'; res.k = k; }
+          }
         }
-        var cs = rectCorners(pt.x, y, pt.h, hw, hl);
-        for (var c = 0; c < 4; c++) edgeMin = Math.min(edgeMin, cs[c][0], W - cs[c][0]);
-        if (rectHitsBox(pt.x, y, pt.h, hw, hl, qBox, 6) && (!worst || worst.d > -1)) worst = {quote: true, d: -1, y: y};
+        if (y + hl + hw > qBox.y - 10) {
+          var dq = rectBoxGap(x, y, h, hw, hl, qBox);
+          if (dq < res.quote) res.quote = dq;
+          if (dq - 8 < res.score) { res.score = dq - 8; res.y = y; res.kind = 'quote'; }
+        }
+        var cc = corners(x, y, h, hw, hl);
+        for (var m = 0; m < 4; m++) res.edge = Math.min(res.edge, cc[m][0] + fl, vw - fl - cc[m][0]);
       }
-      if (!worst) break;
-      if (worst.quote) { P.pts[P.pts.length - 2].y -= 6; continue; }
-      var gg = gates[worst.k];
-      var room = gg.side > 0 ? (maxX - hw) - gg.ax : gg.ax - (minX + hw);
-      if (room > 1) gg.ax += gg.side * Math.min(3, room);
-      else gg.ay += (worst.y > gg.ay ? 4 : -4);
-      P = makePts();
+      if (res.edge - edge < res.score) { res.score = res.edge - edge; res.kind = 'edge'; }
+      return res;
     }
-    report.builds++; report.iter = iter; report.hw = hw; report.hl = hl; report.minClear = minClear; report.edgeMin = edgeMin;
-    report.violations = worst ? [worst] : [];
+    var segs = [];
+    for (var j = 0; j < pts.length - 1; j++) segs.push(segEval(j));
+    function worstSeg() { var w = 0; for (var i = 1; i < segs.length; i++) if (segs[i].score < segs[w].score) w = i; return w; }
 
-    // caption reveal: after the car has passed the apex AND cleared the caption box
-    gates.forEach(function (g) {
-      var last = -Infinity;
-      for (var y = sy; y <= ey; y += 2) {
-        var pt = pathAt(P, y);
-        if (rectHitsBox(pt.x, y, pt.h, hw, hl, g.cap, 6)) last = y;
-      }
-      g.clearY = last + 2;
-      g.revealY = Math.max(g.ay + hl * 0.2, g.clearY + 10);
-    });
+    // greedy local search: nudge the two ends of the worst segment (later/earlier, then sideways inside the lane)
+    var iter = 0;
+    for (iter = 0; iter < 160; iter++) {
+      var ws = worstSeg();
+      if (segs[ws].score >= 0) break;
+      var best = null;
+      [ws, ws + 1].forEach(function (i) {
+        var p = pts[i];
+        if (p.fixed) return;
+        var moves = [[0, -3], [0, 3], [-2, 0], [2, 0]];
+        moves.forEach(function (mv) {
+          var nx = p.x + mv[0], ny = p.y + mv[1];
+          if (p.g) {
+            var gg = p.g;
+            var lo = gg.side > 0 ? gg.cx + gg.r + clear + hw : minX + hw, hi = gg.side < 0 ? gg.cx - gg.r - clear - hw : maxX - hw;
+            if (nx < lo - 0.01 || nx > hi + 0.01 || Math.abs(ny - gg.cy) > gg.r * 0.6) return;
+          } else if (mv[0] !== 0 && !(p.tail && nx >= gates[gates.length - 1].ax - 0.01 && nx <= pts[i + 1].x)) return;
+          if (ny <= pts[i - 1].y + 8 || ny >= pts[i + 1].y - 8) return;
+          var sx = p.x, sy = p.y;
+          p.x = nx; p.y = ny;
+          var e1 = segEval(i - 1), e2 = segEval(i);
+          var sc = Math.min(e1.score, e2.score);
+          p.x = sx; p.y = sy;
+          if (!best || sc > best.sc) best = {i: i, x: nx, y: ny, sc: sc, e1: e1, e2: e2};
+        });
+      });
+      if (!best) break;
+      var local = Math.min(segs[best.i - 1].score, segs[best.i].score);
+      if (best.sc <= local + 0.01) break;                       // no move helps any more
+      pts[best.i].x = best.x; pts[best.i].y = best.y;
+      segs[best.i - 1] = best.e1; segs[best.i] = best.e2;
+    }
+    gates.forEach(function (g, i) { g.ax = pts[i + 1].x; g.ay = pts[i + 1].y; });
+    var agg = {part: Infinity, cap: Infinity, quote: Infinity, edge: Infinity};
+    segs.forEach(function (sg) { ['part', 'cap', 'quote', 'edge'].forEach(function (k) { agg[k] = Math.min(agg[k], sg[k]); }); });
+    var ws2 = worstSeg();
+    report.builds++; report.iter = iter; report.hw = hw; report.hl = hl;
+    report.minPart = agg.part; report.minCap = agg.cap; report.edgeMin = agg.edge; report.quoteGap = agg.quote;
+    report.violations = segs[ws2].score < 0 ? [{seg: ws2, kind: segs[ws2].kind, k: segs[ws2].k, short: segs[ws2].score, y: segs[ws2].y}] : [];
+    report.segs = segs.map(function (sg) { return Math.round(sg.score * 10) / 10; });
+    report.segInfo = segs.map(function (sg) { return [sg.kind, sg.k, Math.round(sg.y), Math.round(sg.part * 10) / 10, Math.round(sg.cap * 10) / 10]; });
+    report.apex = gates.map(function (g) { return [Math.round(g.ax), Math.round(g.ay - g.cy), Math.round(g.room)]; });
 
-    // gate spacing, used to scale the light ramps
     gates.forEach(function (g, i) {
       var prev = gates[i - 1], next = gates[i + 1];
-      g.pitch = next ? next.cy - g.cy : prev ? g.cy - prev.cy : 200;
+      g.pitch = next ? next.ay - g.ay : prev ? g.ay - prev.ay : 200;
     });
 
-    G = {W: W, P: P, gates: gates, sy: sy, ey: ey, hw: hw, hl: hl, carW: carW, carH: carH,
+    G = {W: W, pts: pts, gates: gates, sy: pts[0].y, ey: ey, hw: hw, hl: hl, carW: carW, carH: carH,
          shW: shade.offsetWidth, shH: shade.offsetHeight, desk: desk};
     measureScroll();
-    report.path = P.pts.map(function (p) { return [Math.round(p.x), Math.round(p.y)]; });
-    report.reveal = gates.map(function (g) { return [Math.round(g.ay), Math.round(g.revealY)]; });
+    report.path = pts.map(function (p) { return [Math.round(p.x), Math.round(p.y)]; });
   }
 
-  // scroll mapping: s (floor y of the car) = scrollY + anchor - floorTop, eased into the start and the bay
+  // scroll mapping: s (floor y of the car) = scrollY + anchor - floorTop, eased into the bay at the end
   function measureScroll() {
     if (!G) return;
     var rect = floor.getBoundingClientRect();
     G.fTop = rect.top + window.scrollY;
     var svh = probeS.offsetHeight || window.innerHeight, lvh = probeL.offsetHeight || window.innerHeight;
     var barH = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetHeight : 0;
-    var head = G.desk ? (document.querySelector('.mast').offsetHeight || 0) : 0;
-    G.ya0 = head + (svh - barH - head) * (G.desk ? 0.5 : 0.52);
+    var head = G.desk ? (mast.offsetHeight || 0) : 0;
+    var vis = svh - barH - head;
+    // the opening frame: the car mid-turn between the first two services
+    var g0 = G.gates[0], g1 = G.gates[1];
+    G.sHero = g0.ay + (g1.ay - g0.ay) * 0.5;
+    var heroScreen = G.fTop + G.sHero - head;                  // where that point sits at scroll 0
+    G.ya0 = head + clamp(heroScreen, vis * 0.36, vis * 0.66);
+    G.vis = vis; G.head = head;
     var docH = document.documentElement.scrollHeight;
     G.maxS = Math.max(0, docH - lvh);
-    var raw0 = G.ya0 - G.fTop;                                  // floor y of the anchor at scroll 0
-    G.w0 = clamp(G.sy - raw0, 24, 160);
     G.w1 = Math.min(120, Math.max(30, G.carH));
     var needEnd = G.ey + G.w1 + G.fTop - G.maxS;                // anchor needed so the car parks by the bottom
     G.yaEnd = Math.max(G.ya0, needEnd);
     G.ramp = Math.min(700, G.maxS * 0.35);
-    G.nearR = lvh * 1.6;
+    G.nearR = lvh * 1.4;
+    G.maxLag = Math.min(vis * 0.22, 200);                       // the car may never trail further than this
+    G.mastH = mast.offsetHeight;
   }
 
   function targetS() {
     var sc = window.scrollY;
     var ya = G.ya0;
     if (G.yaEnd > G.ya0) ya += (G.yaEnd - G.ya0) * smooth(G.maxS - G.ramp, G.maxS, sc);
-    var raw = sc + ya - G.fTop;
-    var s;
-    var a = G.sy, w = G.w0;                                     // soft start
-    if (raw >= a + w) s = raw; else if (raw <= a - w) s = a; else s = raw + (a + w - raw) * (a + w - raw) / (4 * w);
+    var s = Math.max(G.sy, sc + ya - G.fTop);
     var b = G.ey, w1 = G.w1;                                    // soft stop in the bay
     if (s <= b - w1) return s;
     if (s >= b + w1) return b;
@@ -536,7 +577,7 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
   function fmt(v) { return Math.round(v * 100) / 100; }
 
   function draw(s) {
-    var P = G.P, pt = pathAt(P, s);
+    var pts = G.pts, pt = pathAt(pts, s);
     var cx = pt.x, cy = s, h = pt.h;
     report.car = [cx, cy, h];
     car.style.transform = 'translate3d(' + fmt(cx - G.carW / 2) + 'px,' + fmt(cy - G.carH / 2) + 'px,0) rotate(' + h.toFixed(4) + 'rad)';
@@ -552,46 +593,64 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
       var el = dots[i];
       if (op < 0.01) { if (el._o !== 0) { el.style.opacity = '0'; el._o = 0; } continue; }
       var yy = s - G.hl * 0.93 - k * step;
-      var p2 = pathAt(P, yy);
+      var p2 = pathAt(pts, yy);
       var c = Math.cos(p2.h), sn = Math.sin(p2.h);
-      var dx = sideSign * lat * c, dy = sideSign * lat * sn;   // rotate (lat, 0) by heading
-      el.style.transform = 'translate3d(' + fmt(p2.x + dx - 3) + 'px,' + fmt(yy + dy - 8) + 'px,0) rotate(' + p2.h.toFixed(3) + 'rad) scaleY(' + (1 + 0.5 * strength).toFixed(2) + ')';
+      el.style.transform = 'translate3d(' + fmt(p2.x + sideSign * lat * c - 3) + 'px,' + fmt(yy + sideSign * lat * sn - 8) + 'px,0) rotate(' + p2.h.toFixed(3) + 'rad) scaleY(' + (1 + 0.5 * strength).toFixed(2) + ')';
       el.style.opacity = op.toFixed(3); el._o = op;
     }
 
-    // gates: light up as the car approaches, lift at the apex, caption after the car has cleared it
+    // gates: the pool of light, the part and its name brighten as the car arrives, and stay lit behind it
+    var nearest = 0, nd = Infinity;
     for (var j = 0; j < G.gates.length; j++) {
       var g = G.gates[j], d = s - g.ay, pitch = g.pitch;
-      var lit = smooth(-1.05 * pitch, -0.12 * pitch, d);
-      var lift = Math.exp(-Math.pow(d / (0.42 * pitch), 2));
-      var key = Math.round(lit * 200) + ':' + Math.round(lift * 200);
+      if (Math.abs(d) < nd) { nd = Math.abs(d); nearest = j; }
+      var lit = smooth(-0.95 * pitch, -0.08 * pitch, d);
+      var lift = Math.exp(-Math.pow(d / (0.45 * pitch), 2));
+      var key = Math.round(lit * 240) + ':' + Math.round(lift * 200);
       if (g._k !== key) {
         g._k = key;
-        g.pic.style.opacity = (0.42 + 0.58 * lit).toFixed(3);
-        g.pic.style.transform = lift > 0.004 ? 'translate3d(0,' + (-lift * 3).toFixed(2) + 'px,0) scale(' + (1 + 0.045 * lift).toFixed(4) + ')' : 'none';
-        g.glow.style.opacity = (0.35 * lit + 0.65 * lift).toFixed(3);
+        var light = (0.26 + 0.74 * lit).toFixed(3);
+        g.lp.style.opacity = light; g.lt.style.opacity = light;
+        g.dm.style.opacity = (0.42 * (1 - lit)).toFixed(3);
+        g.capEl.style.opacity = (0.6 + 0.4 * lit).toFixed(3);
+        g.lift.style.transform = lift > 0.004 ? 'translate3d(0,' + (-lift * 2).toFixed(2) + 'px,0) scale(' + (1 + 0.035 * lift).toFixed(4) + ')' : '';
       }
-      var near = Math.abs(d) < G.nearR;
+      var near = Math.abs(d) < Math.max(1.25 * pitch, 260) || (g._near && Math.abs(d) < 1.6 * pitch);   // promote only the gates that are changing
       if (g._near !== near) { g.el.classList.toggle('near', near); g._near = near; }
-      var told = s >= g.revealY, blocked = s < g.clearY;
-      if (g._told !== told) { g.el.classList.toggle('told', told); g._told = told; }
-      if (g._blocked !== blocked) { g.el.classList.toggle('blocked', blocked); g._blocked = blocked; }
     }
-    if (hint) hint.style.opacity = (1 - smooth(G.sy + 4, G.sy + 70, s)).toFixed(3);
+    if (nearest !== curN) { curN = nearest; countNum.textContent = String(nearest + 1); }
   }
 
-  var dirty = true;
+  // the counter only fades out as the car turns into the bay ("11 of 11" stays until then)
+  function placeCount(s) {
+    var last = G.gates[G.gates.length - 1];
+    var op = 1 - smooth(last.ay + last.pitch * 0.35, G.ey - G.carH * 0.4, s);
+    var key = op.toFixed(2);
+    if (key !== countKey) { countKey = key; count.style.opacity = key; }
+  }
+
   function frame(t) {
     requestAnimationFrame(frame);
     if (!G) return;
     var target = targetS();
-    var dt = lastT ? Math.min(64, t - lastT) : 16;
+    var dt = lastT ? Math.min(250, t - lastT) : 16;          // slow frames just converge faster; no cap at 64
     lastT = t;
-    if (dirty || !isFinite(shown)) { shown = target; dirty = false; }
+    if (!isFinite(shown)) shown = target;
     else {
-      var k = 1 - Math.exp(-dt / 60);
-      shown += (target - shown) * k;
-      if (Math.abs(target - shown) < 0.05) shown = target;
+      var lag = shown - target;
+      lag *= Math.exp(-dt / TAU);                                // ease toward the scroll position ...
+      var stepMin = FLOOR_RATE * dt;                             // ... at no less than a fixed rate, so it always lands
+      lag = Math.abs(lag) <= stepMin ? 0 : lag - (lag > 0 ? stepMin : -stepMin);
+      lag = clamp(lag, -G.maxLag, G.maxLag);                     // and never trails far (instant jumps, flicks)
+      shown = target + lag;
+      // hard guarantee: the whole car stays on screen whatever the lag (end-of-page ramp, very fast reversals)
+      var sc = window.scrollY, ext = G.hl * 1.08 + 4;
+      var yTop = G.fTop + shown - sc;
+      var lo = G.head + ext, hi = window.innerHeight - ext;
+      if (yTop < lo) shown += lo - yTop; else if (yTop > hi) shown -= yTop - hi;
+      shown = clamp(shown, G.sy, G.ey);
+      lag = shown - target;
+      if (Math.abs(lag) > report.maxLag) report.maxLag = Math.abs(lag);
     }
     var v = isFinite(prevShown) ? (shown - prevShown) / Math.max(1, dt) : 0;
     prevShown = shown;
@@ -599,10 +658,11 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
     if (Math.abs(velS) < 0.002) velS = 0;
     var key = shown.toFixed(2) + '|' + velS.toFixed(3);
     if (key !== lastKey) { lastKey = key; draw(shown); }
+    placeCount(shown);
     report.s = shown; report.target = target; report.v = velS;
   }
 
-  function rebuild() { try { build(); dirty = true; lastKey = ''; } catch (e) { fail(e); } }
+  function rebuild() { try { build(); lastKey = ''; curN = -1; countKey = ''; } catch (e) { fail(e); } }
   function fail(e) { root.classList.remove('drive'); report.error = String(e && e.stack || e); }
 
   var lastW = -1, lastH = -1, pending = 0;
@@ -611,7 +671,7 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
     pending = requestAnimationFrame(function () {
       pending = 0;
       var w = floor.clientWidth, h = floor.offsetHeight;
-      if (w !== lastW || Math.abs(h - lastH) > 1) { lastW = w; lastH = h; rebuild(); }
+      if (w !== lastW || Math.abs(h - lastH) > 1) { lastW = w; lastH = h; rebuild(); shown = NaN; }
       else if (G) { measureScroll(); }
     });
   }
@@ -619,12 +679,12 @@ h1{margin:0;font:800 clamp(44px,7.2vw + 16px,112px)/.92 var(--display);text-tran
   try {
     rebuild();
     lastW = floor.clientWidth; lastH = floor.offsetHeight;
-    if (G) { shown = targetS(); draw(shown); }
+    if (G) { shown = targetS(); draw(shown); placeCount(shown); }
     requestAnimationFrame(frame);
     window.addEventListener('resize', onResize, {passive: true});
     if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(rebuild);
-    window.addEventListener('load', rebuild);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { rebuild(); shown = NaN; });
+    window.addEventListener('load', function () { rebuild(); shown = NaN; });
   } catch (e) { fail(e); }
 
   // the call bar steps aside when the quote card is on screen (the card has its own call button)

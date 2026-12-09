@@ -8,7 +8,6 @@
   --cream-50: #f4f2eb; --cream-200: #c3c6bf; --cream-300: #a3a8a1; --paper: #f5f1e7; --ink-900: #191b1b; --ink-600: #4c504b;
   --signal-500: #c8102e; --signal-600: #b30e29; --signal-700: #a80d26;
   --plan: rgb(244 242 235 / .30);       /* fine plan line */
-  --plan-faint: rgb(244 242 235 / .14);
   --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --font-text: Archivo, "Segoe UI", Arial, sans-serif;
   --fs-display-xl: clamp(44px, 7.2vw + 16px, 112px);
@@ -148,7 +147,7 @@ h1, h2, h3, p { margin: 0; }
 .plan-bay { position: relative; }
 .plan-bay::before, .plan-bay::after {
   content: ""; position: absolute; left: 0; right: 0; top: -7px; bottom: 0; pointer-events: none;
-  border: 1px solid var(--plan); border-top: 0; border-radius: 0 0 10px 10px;
+  border: 2px solid rgb(244 242 235 / .17); border-top: 0; border-radius: 0;
 }
 .plan-bay::after { border: 2px solid var(--signal-500); border-top: 0; opacity: 0; transition: opacity 220ms var(--ease-out); }
 
@@ -225,26 +224,20 @@ h1, h2, h3, p { margin: 0; }
 .mapview.fits::before, .mapview.fits::after { display: none; }
 .map {
   position: absolute; left: 0; top: 0; will-change: transform;
-  background-color: var(--oil-900);
-  background-image:
-    linear-gradient(rgb(244 242 235 / .045) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(244 242 235 / .045) 1px, transparent 1px),
-    linear-gradient(rgb(244 242 235 / .022) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(244 242 235 / .022) 1px, transparent 1px);
-  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+  /* open workshop floor: dark sealed concrete, one soft overhead light pool per bay row (size and offset set by map.js) */
+  background-color: #171a19;
+  background-image: radial-gradient(ellipse 62% 48% at 50% 50%, rgb(233 228 214 / .075) 0%, rgb(233 228 214 / .035) 45%, rgb(233 228 214 / 0) 100%);
+  background-repeat: repeat-y;
 }
-.plan { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.plan .route { fill: none; stroke: rgb(244 242 235 / .26); stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: .01 7; }
-.plan .wall { fill: none; stroke: rgb(244 242 235 / .20); stroke-width: 1; }
-.plan .tick { stroke: rgb(244 242 235 / .34); stroke-width: 1; }
-
 .mbay, .mslot {
   position: absolute; display: block; margin: 0; padding: 7px 7px 6px;
   background: none; border: 0; border-radius: 0 0 10px 10px; color: var(--cream-50);
   font: inherit; text-align: center; text-decoration: none; cursor: pointer;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-.mbay { opacity: .74; transition: opacity 220ms var(--ease-out); }
+.mbay { opacity: .8; transition: opacity 220ms var(--ease-out); }
+.mbay .tile { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.mbay .tile img { height: 112%; }
 .mbay.on { opacity: 1; }
 .mbay.on::after { opacity: 1; }
 .mbay .tile img { transition: transform 320ms var(--ease-out); }
@@ -255,7 +248,11 @@ h1, h2, h3, p { margin: 0; }
   font: 600 14px/1 var(--font-text); color: var(--cream-300); font-variant-numeric: tabular-nums;
 }
 .mbay .bay-name, .mslot .bay-name { margin-top: 8px; font-size: 15px; line-height: 1.25; }
-.mslot::before { border-style: dashed; border-color: var(--plan-faint); }
+@media (max-width: 559px) {
+  .mbay, .mslot { padding-left: 4px; padding-right: 4px; }
+  .mbay .bay-name, .mslot .bay-name { font-size: 14px; line-height: 1.22; }
+}
+.mslot::before { border-style: dashed; border-color: rgb(244 242 235 / .12); }
 .mslot::after { display: none; }
 .mslot .phone-ic { aspect-ratio: auto; }
 .slot-text { display: block; }
@@ -266,7 +263,9 @@ h1, h2, h3, p { margin: 0; }
   .mslot:hover::before { border-color: var(--plan); }
 }
 
-.car, .car-shadow { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; transform-origin: 50% 50%; }
+.car, .car-shadow, .car-glow { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; transform-origin: 50% 50%; }
+/* a soft pool of light travels with the car, so the red coupe reads at a glance on the dark floor */
+.car-glow { border-radius: 50%; background: radial-gradient(closest-side, rgb(244 238 226 / .13) 0%, rgb(244 238 226 / .05) 55%, rgb(244 238 226 / 0) 100%); }
 .car img, .car-shadow img { width: 100%; height: 100%; max-width: none; }
 .car-shadow { opacity: .8; }
 

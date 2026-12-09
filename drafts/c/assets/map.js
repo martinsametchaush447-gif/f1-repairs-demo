@@ -1,7 +1,10 @@
 /* F1 Repairs, draft C: service map.
    One rAF loop. Every frame is a pure function of the scroll position: progress -> "time" along the aisle -> distance
    along the aisle centreline -> car pose, camera, active bay. A tapped bay starts one drive that moves the scroll position
-   itself (so scroll and picture always agree); any touch, wheel or key cancels it. Nothing is ever queued. */
+   itself (so scroll and picture always agree); any touch, wheel or key cancels it. Nothing is ever queued.
+   R1 (9 Dec 2026): no drawn route (the aisle is open workshop floor; the painted bay outlines are the only markings), a
+   bigger car with a soft light pool, and aisle sizes worked out from the car so its body keeps 24 px+ from the screen
+   edges and clear of every bay outline, turns included (window.F1MAP.check() measures both). */
 (function () {
   "use strict";
   var d = document, html = d.documentElement, win = window;
@@ -12,8 +15,6 @@
   function smoothstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
   function easeInOut(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function el(tag, cls, parent) { var e = d.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
-  var SVGNS = "http://www.w3.org/2000/svg";
-  function sv(tag, attrs, parent) { var e = d.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
 
   /* ---------- data from the static list (single source of truth) ---------- */
   var section = d.getElementById("services");
@@ -49,7 +50,6 @@
 
   var mapview = el("div", "mapview", stage);
   var map = el("div", "map", mapview);
-  var plan = sv("svg", { "class": "plan", "aria-hidden": "true", focusable: "false" }, map);
 
   var bays = DATA.map(function (it, k) {
     var b = el("button", "mbay plan-bay", map);
@@ -75,6 +75,8 @@
   var slotText = el("span", "slot-text", slot);
   slotText.innerHTML = '<span class="bay-name">Not sure which service?</span><span class="bay-line">Describe the problem on the phone.</span><span class="bay-more">01905 905830</span>';
 
+  var glow = el("div", "car-glow", map);
+  glow.setAttribute("aria-hidden", "true");
   var shadow = el("div", "car-shadow", map);
   var shImg = el("img", "", shadow); shImg.src = "assets/car-shadow-soft.webp"; shImg.alt = "";
   var car = el("div", "car", map);
@@ -122,19 +124,6 @@
     var a = g.a0 + (g.a1 - g.a0) * u;
     return { x: g.cx + g.r * Math.cos(a), y: g.cy + g.r * Math.sin(a) };
   };
-  Path.prototype.svg = function () {
-    var out = [], g = this.segs, i, s;
-    for (i = 0; i < g.length; i++) {
-      s = g[i];
-      if (!s.arc) { if (i === 0) out.push("M" + s.x0.toFixed(1) + " " + s.y0.toFixed(1)); out.push("L" + s.x1.toFixed(1) + " " + s.y1.toFixed(1)); }
-      else {
-        var ex = s.cx + s.r * Math.cos(s.a1), ey = s.cy + s.r * Math.sin(s.a1);
-        out.push("A" + s.r.toFixed(1) + " " + s.r.toFixed(1) + " 0 0 " + (s.a1 > s.a0 ? 1 : 0) + " " + ex.toFixed(1) + " " + ey.toFixed(1));
-      }
-    }
-    return out.join("");
-  };
-
   function boxSmooth(arr, rad, passes) {
     var n = arr.length, tmp = new Float64Array(n), p, i, acc, lo, hi;
     for (p = 0; p < passes; p++) {
@@ -174,14 +163,29 @@
     if (W < 200 || H < 120) { L = null; return false; }   // hidden (short landscape shows the plain list instead)
     var cols = W < 560 ? 2 : (W < 880 ? 3 : 4);
     var rows = Math.ceil((N + 1) / cols);
-    var carL = cols === 2 ? clamp(W * 0.14, 48, 62) : clamp(W * .074, 62, 72);
+    // The car: about a fifth of the phone width (it was a seventh and read as an icon).
+    var carL = cols === 2 ? clamp(W * 0.19, 66, 86) : clamp(W * .095, 70, 92);
     var carW = carL * 384 / 737;
-    var g = Math.round(carL * (cols === 2 ? 1.06 : 1.12));
-    var h = Math.round(carL * (cols === 2 ? 1.16 : 1.14));
-    var gap = cols === 2 ? 12 : 18;
+    var hw = carW * .844 / 2, hl = carL * .947 / 2;      // the car body inside the sprite box (as check() measures it)
+    var clr = cols === 2 ? 12 : 14;                       // body to bay outline
+    var OUT = 7;                                          // the bay outline reaches 7 px into the aisle above the bay
+    // Aisle geometry, all from the car's size:
+    //  a   = gutter centreline to the bays beside it (body half width + clearance)
+    //  rad = the turn radius; the inner bay corner then sits at the turn's centre, so the turn keeps the same clearance
+    //  e   = gutter centreline to the screen edge: the car's outer corner swings furthest out mid-turn, by
+    //        sqrt((rad + hw)^2 + hl^2) - rad past the centreline; keep 24 px+ beyond that (26 for rounding)
+    //  b   = aisle centreline to the bay rows above and below: in a turn the car's outer corners swing the same
+    //        `ext` past the turn line, toward the next row's corner bay, so the aisle is that much taller
+    var aG = Math.ceil(hw + clr), rad = aG;
+    var ext = Math.sqrt((rad + hw) * (rad + hw) + hl * hl) - rad;
+    var e = Math.ceil(ext + 26);
+    var g = e + aG;                                       // the bays start this far from the floor's edge
+    var h = Math.ceil(2 * (ext + clr) + 2 * OUT);         // aisle height between bay rows (centreline to each outline: ext + clr)
+    var gap = cols === 2 ? 10 : 18;
     var bw = Math.floor((W - 2 * g - (cols - 1) * gap) / cols);
     var sideFree = W - 2 * g - (cols - 1) * gap - cols * bw;   // leftover pixels, split into the gutters
-    g += sideFree / 2;
+    g += sideFree / 2; e += sideFree / 2;
+    var oy = 14;                                          // floor margin above the first aisle
 
     // size bays at their width, then measure the tallest name block
     var i, k, nameH = 0;
@@ -190,40 +194,40 @@
     for (k = 0; k < N; k++) nameH = Math.max(nameH, bays[k].querySelector(".bay-name").offsetHeight);
     var slotTextH = slotText.offsetHeight;
     var th;
-    if (cols === 2) th = Math.round(bw * 0.74);
+    if (cols === 2) th = Math.round(bw * 0.8);
     else {
-      var bhFit = (H - 18) / rows - h;                 // try to show the whole floor at once on wide screens
+      var bhFit = (H - 18 - oy) / rows - h;            // try to show the whole floor at once on wide screens
       th = Math.round(clamp(bhFit - (7 + 8 + nameH + 8), bw * .5, bw * .74));
     }
-    var bh = Math.ceil(7 + th + 8 + nameH + 8);
+    var bh = Math.ceil(OUT + th + 8 + nameH + 8);
     bays.forEach(function (b) { b.style.height = bh + "px"; b.querySelector(".tile").style.height = th + "px"; });
     slot.style.height = bh + "px";
     slotIc.style.height = Math.max(30, bh - 7 - 6 - slotTextH - 8) + "px";
 
     var pitch = h + bh;
-    var mapH = Math.ceil(rows * pitch + 18);
+    var mapH = Math.ceil(oy + rows * pitch + 18);
 
     // slots in serpentine order: even rows left to right, odd rows right to left
     var rects = [];
     for (i = 0; i < rows * cols; i++) {
       var r = Math.floor(i / cols), j = i % cols;
       var c = r % 2 === 0 ? j : cols - 1 - j;
-      rects.push({ x: g + c * (bw + gap), y: h + r * pitch, w: bw, h: bh, row: r, cx: g + c * (bw + gap) + bw / 2 });
+      rects.push({ x: g + c * (bw + gap), y: oy + h + r * pitch, w: bw, h: bh, row: r, cx: g + c * (bw + gap) + bw / 2 });
     }
     for (k = 0; k < N; k++) { bays[k].style.left = rects[k].x + "px"; bays[k].style.top = rects[k].y + "px"; }
     slot.style.left = rects[N].x + "px"; slot.style.top = rects[N].y + "px";
     slot.style.display = rects[N] ? "" : "none";
 
-    // the aisle centreline
-    var P = new Path(), rad = Math.min(g, h) / 2, x = g / 2, laneSeg = [];
+    // the aisle centreline: along each aisle, a quarter turn into the side gutter, down past the row, a quarter turn back
+    var P = new Path(), x = e, laneSeg = [];
     for (r = 0; r < rows; r++) {
-      var dir = r % 2 === 0 ? 1 : -1, yl = r * pitch + h / 2;
+      var dir = r % 2 === 0 ? 1 : -1, yl = oy + r * pitch + h / 2;
       if (r === rows - 1) {
         var endX = rects[N - 1].cx + dir * Math.min(26, bw * .2);
         laneSeg[r] = P.line(x, yl, endX, yl, "lane");
         break;
       }
-      var xg = dir > 0 ? W - g / 2 : g / 2, yl2 = (r + 1) * pitch + h / 2;
+      var xg = dir > 0 ? W - e : e, yl2 = oy + (r + 1) * pitch + h / 2;
       laneSeg[r] = P.line(x, yl, xg - dir * rad, yl, "lane");
       P.arcTo(xg - dir * rad, yl + rad, rad, -PI / 2, dir > 0 ? 0 : -PI);
       P.line(xg, yl + rad, xg, yl2 - rad, "gutter");
@@ -235,12 +239,12 @@
 
     // "time" along the aisle: quick along empty gutters, steady past bays, slower in turns, slowest at each bay
     var len = P.len, n = Math.ceil(len) + 1, base = new Float64Array(n), v = new Float64Array(n), tau = new Float64Array(n);
-    for (i = 0; i < n; i++) { var sg = P.seg(Math.min(i, len)); base[i] = sg.arc ? .85 : (sg.kind === "gutter" ? 1.4 : 1); }
+    for (i = 0; i < n; i++) { var sg = P.seg(Math.min(i, len)); base[i] = sg.arc ? .9 : (sg.kind === "gutter" ? 1.2 : 1); }
     boxSmooth(base, 24, 2);
     var dipR = Math.min(76, (bw + gap) * .55);
     for (i = 0; i < n; i++) {
       var vv = base[i];
-      for (k = 0; k < N; k++) { var dd = Math.abs(i - S[k]) / dipR; if (dd < 1) vv *= 1 - .64 * (1 - smoothstep(dd)); }
+      for (k = 0; k < N; k++) { var dd = Math.abs(i - S[k]) / dipR; if (dd < 1) vv *= 1 - .48 * (1 - smoothstep(dd)); }
       v[i] = vv;
     }
     for (i = 1; i < n; i++) tau[i] = tau[i - 1] + 2 / (v[i - 1] + v[i]);
@@ -255,28 +259,21 @@
       boxSmooth(cam, 70, 3);
     }
 
-    // plan drawing
-    while (plan.firstChild) plan.removeChild(plan.firstChild);
-    plan.setAttribute("width", W); plan.setAttribute("height", mapH); plan.setAttribute("viewBox", "0 0 " + W + " " + mapH);
-    var door = h;   // a gap in the left wall where the aisle starts
-    [1.5, 5.5].forEach(function (o) {
-      sv("path", { "class": "wall", d: "M" + o + " " + (door) + "V" + (mapH - o) + "H" + (W - o) + "V" + o + "H" + (o + g * .9) }, plan);
-    });
-    sv("path", { "class": "route", d: P.svg() }, plan);
-    for (k = 0; k < N; k++) {
-      var yy = rects[k].y - h / 2, xx = rects[k].cx;
-      sv("path", { "class": "tick", d: "M" + xx + " " + (yy - 5) + "V" + (yy + 5) }, plan);
-    }
+    // the floor: one soft overhead light pool per bay row, repeated down the floor (no drawn route: the aisle is open floor)
+    map.style.backgroundSize = "100% " + pitch + "px";
+    map.style.backgroundPosition = "0 " + (oy + h - 10) + "px";
 
     map.style.width = W + "px"; map.style.height = mapH + "px";
     mapview.classList.toggle("fits", fits);
     var shW = carW * 264 / 192, shH = carL * 440 / 368.5;
     car.style.width = carW + "px"; car.style.height = carL + "px";
+    var glowD = carL * 2.1;
+    glow.style.width = glowD + "px"; glow.style.height = glowD + "px";
     shadow.style.width = shW + "px"; shadow.style.height = shH + "px";
 
-    L = { W: W, H: H, cols: cols, rows: rows, g: g, h: h, bw: bw, bh: bh, gap: gap, rad: rad, pitch: pitch, mapH: mapH,
+    L = { W: W, H: H, cols: cols, rows: rows, g: g, e: e, h: h, bw: bw, bh: bh, gap: gap, rad: rad, pitch: pitch, mapH: mapH,
       rects: rects, P: P, S: S, n: n, tau: tau, tauAt: tauAt, tauS: tauS, tau0: tauS[0], tau1: tauS[N - 1],
-      cam: cam, fits: fits, offY: offY, maxCam: maxCam, carL: carL, carW: carW, shW: shW, shH: shH };
+      cam: cam, fits: fits, offY: offY, maxCam: maxCam, carL: carL, carW: carW, shW: shW, shH: shH, glowD: glowD };
     measure();
     cur.cam = NaN;
     return true;
@@ -350,6 +347,7 @@
     if (s !== cur.s) {
       car.style.transform = "translate3d(" + (ps.x - L.carW / 2).toFixed(2) + "px," + (ps.y - L.carL / 2).toFixed(2) + "px,0) rotate(" + deg.toFixed(2) + "deg)";
       shadow.style.transform = "translate3d(" + (ps.x - L.shW / 2 + 2).toFixed(2) + "px," + (ps.y - L.shH / 2 + 5).toFixed(2) + "px,0) rotate(" + deg.toFixed(2) + "deg)";
+      glow.style.transform = "translate3d(" + (ps.x - L.glowD / 2).toFixed(2) + "px," + (ps.y - L.glowD / 2).toFixed(2) + "px,0)";
       cur.s = s; cur.x = ps.x; cur.y = ps.y; cur.th = ps.th;
     }
     var k = lock >= 0 ? lock : nearest(s);
@@ -468,7 +466,8 @@
     check: function () {
       // sample the whole aisle: car body vs every bay (the outline box, incl. its lines into the aisle), vs the floor
       // edges, and vs the visible window once the camera is applied
-      var minBay = Infinity, minEdge = Infinity, minView = Infinity, worst = null, s, k;
+      var minBay = Infinity, minEdge = Infinity, minView = Infinity, minScreenX = Infinity, minViewY = Infinity, worst = null, s, k;
+      var mr = mapview.getBoundingClientRect(), vw = d.documentElement.clientWidth;
       var boxes = L.rects.slice(0, N + 1).map(function (R) { return { x: R.x, y: R.y - 7, w: R.w, h: R.h + 7 }; });
       for (s = L.S[0]; s <= L.S[N - 1]; s += 1) {
         var ps = pose(s), poly = carPoly(ps);
@@ -479,9 +478,12 @@
           minEdge = Math.min(minEdge, px, L.W - px, py, L.mapH - py);
           var vy = py + L.offY - cam;
           minView = Math.min(minView, vy, L.H - vy, px, L.W - px);
+          minViewY = Math.min(minViewY, vy, L.H - vy);
+          minScreenX = Math.min(minScreenX, mr.left + px, vw - (mr.left + px));
         }
       }
-      return { minBayGap: minBay, worst: worst, minFloorEdge: minEdge, minViewEdge: minView, cols: L.cols, W: L.W, H: L.H, mapH: L.mapH, carL: L.carL, pathLen: L.P.len };
+      return { minBayGap: minBay, worst: worst, minFloorEdge: minEdge, minViewEdge: minView, minScreenEdgeX: minScreenX, minViewEdgeY: minViewY,
+        cols: L.cols, W: L.W, H: L.H, mapH: L.mapH, carL: L.carL, carW: L.carW, bayW: L.bw, pathLen: L.P.len };
     }
   };
 })();

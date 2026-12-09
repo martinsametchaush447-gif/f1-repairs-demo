@@ -10,6 +10,7 @@
 <meta name="description" content="ECU remapping, engine diagnostics, gearbox and clutch repairs and DPF solutions in Hallow, near Worcester. Call 01905 905830 for a quote.">
 <link rel="preload" href="fonts/heading.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="img/car-sprite.webp" as="image">
+<link rel="preload" href="img/ecu-remapping.webp" as="image" fetchpriority="high">
 <script>
   /* Decide the mode before first paint: the pinned weave only with motion allowed and the features it needs. */
   (function (d) {
@@ -107,7 +108,7 @@ h1{margin:0;font:800 clamp(40px,4.6vw + 22px,76px)/.92 var(--font-display);text-
 .live .parked{display:none}
 
 /* ---------- live: one pinned studio stage ---------- */
-.live .weave{height:calc(100vh * 4.35);height:calc(100svh * 4.35);background:#070808}
+.live .weave{height:calc(100vh * 3.4);height:calc(100svh * 3.4);background:#070808}
 .live .stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:#070808;
   --cx:50%;--cy:58%}
 .live .backdrop{display:block;position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -165,7 +166,8 @@ h1{margin:0;font:800 clamp(40px,4.6vw + 22px,76px)/.92 var(--font-display);text-
 
 /* ---------- quote card ---------- */
 .quote{position:relative;z-index:10;padding:0 var(--rail) 64px;background:linear-gradient(180deg,rgb(15 17 16 / 0) 0,var(--oil-950) 120px)}
-.live .quote{margin-top:-30vh;margin-top:-30svh;padding-top:0}
+.live .quote{margin-top:calc(-1 * (var(--bar-h) + var(--safe-b) + 20px));padding-top:0}
+@media (min-width:900px){.live .quote{margin-top:-13vh;margin-top:-13svh}}
 .q-card{max-width:560px;margin:0 auto;padding:28px 24px 26px;border-radius:16px;background:var(--paper);color:var(--ink-900);
   box-shadow:0 2px 4px rgb(8 10 10 / .18),0 12px 32px -8px rgb(8 10 10 / .45)}
 .q-card h2{margin:0;font:800 clamp(32px,2.4vw + 22px,56px)/.96 var(--font-display);text-transform:uppercase;letter-spacing:-.01em}
@@ -199,7 +201,7 @@ h1{margin:0;font:800 clamp(40px,4.6vw + 22px,76px)/.92 var(--font-display);text-
       <div class="carshadow" aria-hidden="true"><img src="img/car-shadow.webp" width="1152" height="995" alt=""></div>
       <h2 class="vh" id="svc-h">Services</h2>
       <ul class="parts">
-        <li class="part" data-box="-0.3237,0.2981,0.2516,0.6554"><a href="https://f1repairs.com/ecu-remapping-worcester/"><span class="pic"><img class="soft" data-src="img/ecu-remapping-soft.webp" alt=""><img class="sharp" src="img/ecu-remapping.webp" width="720" height="720" loading="lazy" decoding="async" alt=""></span><span class="txt"><span class="grp">Main service</span> <span class="nm">ECU remapping</span> <span class="ln">Changes how your engine responds.</span></span></a></li>
+        <li class="part near" data-box="-0.3237,0.2981,0.2516,0.6554"><a href="https://f1repairs.com/ecu-remapping-worcester/"><span class="pic"><img class="soft" data-src="img/ecu-remapping-soft.webp" alt=""><img class="sharp" src="img/ecu-remapping.webp" width="720" height="720" fetchpriority="high" decoding="async" alt=""></span><span class="txt"><span class="grp">Main service</span> <span class="nm">ECU remapping</span> <span class="ln">Changes how your engine responds.</span></span></a></li>
         <li class="part" data-box="-0.2853,0.2981,0.1795,0.7644"><a href="https://f1repairs.com/engine-diagnostics-worcester/"><span class="pic"><img class="soft" data-src="img/engine-diagnostics-soft.webp" alt=""><img class="sharp" src="img/engine-diagnostics.webp" width="720" height="720" loading="lazy" decoding="async" alt=""></span><span class="txt"><span class="grp">Main service</span> <span class="nm">Engine diagnostics and repairs</span> <span class="ln">Warning light, smoke, lost power</span></span></a></li>
         <li class="part" data-box="-0.3173,0.2869,0.1987,0.7244"><a href="https://f1repairs.com/gearbox-clutch-repairs-worcester/"><span class="pic"><img class="soft" data-src="img/gearbox-clutch-soft.webp" alt=""><img class="sharp" src="img/gearbox-clutch.webp" width="720" height="720" loading="lazy" decoding="async" alt=""></span><span class="txt"><span class="grp">Main service</span> <span class="nm">Gearbox and clutch repairs</span> <span class="ln">Slipping, judder, hard gears</span></span></a></li>
         <li class="part" data-box="-0.3157,0.3269,0.2933,0.5978"><a href="https://f1repairs.com/dpf-cleaning-worcester/"><span class="pic"><img class="soft" data-src="img/dpf-cleaning-soft.webp" alt=""><img class="sharp" src="img/dpf-cleaning.webp" width="720" height="720" loading="lazy" decoding="async" alt=""></span><span class="txt"><span class="grp">Main service</span> <span class="nm">DPF solutions</span> <span class="ln">DPF light keeps returning</span></span></a></li>
