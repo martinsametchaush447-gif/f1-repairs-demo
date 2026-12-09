@@ -1,0 +1,1 @@
+var s=[["main","Main services"],["workshop","Workshop services"]],p="(max-width: 899.98px)",c=t=>Object.fromEntries(t.map(o=>[o.key,o])),r=(t,o,e)=>`${t.partsBase}${o}-${e}.webp`,a=(t,o)=>(t.partWidths||[480,1024]).map(e=>`${r(t,o,e)} ${e}w`).join(", "),i=t=>/^[A-Z]{2,}\b/.test(t)?t:t.charAt(0).toLowerCase()+t.slice(1);export{s as a,p as b,c,r as d,a as e,i as f};

@@ -336,7 +336,8 @@ html:not(.moving) .studio-copy{background:#000}
 }
 .leaf-drift,.car-dapple{display:none}
 .moving .leaf-drift{display:block;position:absolute;inset:0;pointer-events:none;will-change:transform;background:url("/assets/leaf-p.webp") 0 0/100% 100% no-repeat;
- animation:leafdrift 4.6s cubic-bezier(.45,0,.55,1) infinite alternate;animation-play-state:paused}
+ animation:leafdrift 4.6s cubic-bezier(.45,0,.55,1) 4 alternate both;animation-play-state:paused;opacity:0;transition:opacity .9s cubic-bezier(.22,1,.36,1)}
+.moving .leaf-drift.lit{opacity:1}
 .moving .in-view>.leaf-drift{animation-play-state:running}
 .moving .leaf-drift[data-tile=t1]{background-image:url("/assets/leaf-t1-p.webp")}
 .moving .leaf-drift[data-tile=t2]{background-image:url("/assets/leaf-t2-p.webp")}
@@ -351,7 +352,7 @@ html:not(.moving) .studio-copy{background:#000}
 .moving .car-dapple{display:block;position:absolute;inset:0;scale:.82;overflow:hidden;pointer-events:none;
  -webkit-mask:url("/film/car/car-sprite.webp") 0 0/100% 100% no-repeat;mask:url("/film/car/car-sprite.webp") 0 0/100% 100% no-repeat}
 .car-dapple b{position:absolute;left:-40%;top:-20%;width:180%;height:140%;opacity:.34;background:url("/assets/leaf-car.webp") 0 0/100% 100%;
- will-change:transform;animation:dapple 5.2s cubic-bezier(.45,0,.55,1) infinite alternate}
+ will-change:transform;animation:dapple 5.2s cubic-bezier(.45,0,.55,1) 4 alternate both}
 @keyframes dapple{from{transform:translate3d(-6%,-2%,0)}to{transform:translate3d(6%,2%,0)}}
 .in-stop .car-dapple b{animation-play-state:paused}
 .moving .stop-screen>picture:has(.landed){transform-origin:50% 42%;transition:transform 1.2s cubic-bezier(.2,0,0,1)}
@@ -360,7 +361,7 @@ html:not(.moving) .studio-copy{background:#000}
  .moving .studio-copy p:not(.sequence){display:none}
  .moving .studio-copy{padding-top:32px}
 }
-.moving .stop.warm .stop-screen{position:fixed;top:0;left:0;right:0;visibility:visible}
+.moving .stop.warm .stop-screen{visibility:visible}
 .moving .stop.warm :is(.descent,.approach,.landed,.leave){opacity:.002!important}
 .moving .stop.warm .menu{opacity:.002!important;transform:none!important}
 @media(min-width:900px){
