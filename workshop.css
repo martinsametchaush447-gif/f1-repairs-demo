@@ -126,7 +126,7 @@ img{display:block}
 .inner .detail-plate{border-top:1px solid #ffffff16;border-bottom:1px solid #ffffff16}
 @media(hover:hover) and (pointer:fine){.inner .signal:hover{background:#a50d26}}
 @media(min-width:900px){
- .inner{--rail:clamp(28px,3.5vw,80px);--mast:58px}
+ .inner{--rail:max(clamp(28px,3.5vw,80px),calc((100vw - 1600px) / 2));--mast:58px}
  .inner .mast{width:100%;padding:env(safe-area-inset-top) var(--rail) 0}
  .inner .bar-actions{gap:6px}
  .inner .bar-actions a{min-height:44px}

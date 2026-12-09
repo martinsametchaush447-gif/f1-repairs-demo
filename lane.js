@@ -10,9 +10,24 @@
     window.F1OFF?.();
   };
   addEventListener('error', event => { if (/\/lane\.js/.test(event.filename || '')) fail(); });
-  try { boot(); window.F1LANE = 1; } catch (error) { fail(); }
+  const sheetsOk = () => { const cs = getComputedStyle(document.documentElement);
+    return cs.getPropertyValue('--e8-home').trim() === '1' && cs.getPropertyValue('--lane-css').trim() === '1'; };
+  const start = () => { try { if (!sheetsOk()) throw new Error('home CSS missing'); boot(); window.F1LANE = 1; } catch (error) { fail(); } };
+  if (sheetsOk()) start();
+  else {
+    const waiting = [...document.querySelectorAll('link[rel=stylesheet]')].filter(l => !l.sheet);
+    if (!waiting.length) fail();
+    else {
+      window.F1LANE = 2;
+      let left = waiting.length;
+      waiting.forEach(l => {
+        l.addEventListener('load', () => { if (--left === 0) start(); }, {once:true});
+        l.addEventListener('error', fail, {once:true});
+      });
+    }
+  }
   function boot() {
-  failHook = () => motion();
+  failHook = () => { motion(); try { debugPaint(); } catch (error) {} };
   const journey = document.querySelector('#journey');
   const view = journey.querySelector('.drive-view');
   const camera = view.querySelector('.road-camera');
@@ -29,13 +44,14 @@
   }));
   const paths = JSON.parse(document.querySelector('#drive-paths').textContent);
   const carBoxes = JSON.parse(document.querySelector('#car-boxes').textContent);
-  const nativePlate = CSS.supports('animation-timeline: scroll(root block)') && CSS.supports('animation-range: 0px 100px');
+  const laneParam = new URLSearchParams(location.search).get('lane');
+  let nativePlate = laneParam === 'js' ? false : CSS.supports('animation-timeline: scroll(root block)') && CSS.supports('animation-range: 0px 100px');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const desktop = matchMedia('(min-width:900px), (min-width:600px) and (max-height:520px) and (orientation:landscape)');
   const clamp = (value, max = 1) => Math.max(0, Math.min(value, max));
   const ease = n => n * n * (3 - 2 * n);
   const ramp = (n, from, to) => clamp((n - from) / (to - from));
-  const scrollTrack = nativePlate && window.ScrollTimeline
+  let scrollTrack = nativePlate && window.ScrollTimeline
     ? new ScrollTimeline({source:document.scrollingElement}) : null;
   const tracks = [];
   let frame = 0, dirty = true, moving = false, lastY = NaN, shown = NaN;
@@ -46,11 +62,12 @@
   const legend = matchMedia('(max-width:899.98px), (max-height:520px) and (orientation:landscape)');
   const short = matchMedia('(min-width:600px) and (max-height:520px) and (orientation:landscape)');
   let scrolledAt = 0;
-  const at = (stop, q) => q*stop.base + (q > .5 ? stop.studio.span : 0);
+  const SQ = .84, CARD_IN = .13;
+  const at = (stop, q) => q*stop.base + (q >= SQ ? stop.studio.span : 0);
   function qOf(stop, px) {
-    const mid = .5*stop.base;
+    const mid = SQ*stop.base;
     if (px <= mid) return px/stop.base;
-    if (px < mid + stop.studio.span) return .5;
+    if (px < mid + stop.studio.span) return SQ;
     return (px - stop.studio.span)/stop.base;
   }
   function afterFirstPaint(fn) {
@@ -65,7 +82,7 @@
       key:el.dataset.chapter, frames:[], cur:NaN, drawn:-1, variant:null, loading:false, labelled:false, actionable:false};
   }
   function studioWindow(stop) {
-    const s0 = .5*stop.base, s1 = s0 + stop.studio.span;
+    const s0 = SQ*stop.base, s1 = s0 + stop.studio.span;
     const half = Math.min(.05*h, 40);
     const win = {s0, s1, inA:s0 - half, inB:s0 + half, outA:s1 - half, outB:s1 + half};
     win.cardIn = win.inA + .47*(win.inB - win.inA); win.cardOut = win.outA + .45*(win.outB - win.outA);
@@ -73,41 +90,77 @@
     return win;
   }
   const tracksReady = stop => !!stop.cameraTracks?.length && !stop.trackQueue?.length && !stop.alignWanted;
+  const studioUrl = (st, v, i) => '/film/studio/' + st.key + '/' + v + '-' + String(i).padStart(2, '0') + '.webp';
+  function fetchStudio(stop) {
+    const st = stop.studio, v = desktop.matches ? 'd' : 'p';
+    if (!st.el || st.blobVariant === v) return;
+    const gen = st.blobGen = (st.blobGen || 0) + 1;
+    st.blobVariant = v; st.blobs = [];
+    const n = st.data[v].frames, order = [0, n-1];
+    for (let i = 1; i < n-1; i++) order.push(i);
+    const get = async i => {
+      try {
+        const blob = await (await fetch(studioUrl(st, v, i))).blob();
+        if (st.blobGen !== gen) return;
+        st.blobs[i] = blob; st.onBlob?.(i);
+      } catch (error) { st.failed = true; }
+    };
+    (async () => { for (let k = 0; k < order.length && st.blobGen === gen; k += 2) { await Promise.all(order.slice(k, k+2).map(get)); await new Promise(r => setTimeout(r, 30)); } })();
+  }
+  function forgetStudio(stop) {
+    const st = stop.studio;
+    if (!st.el || !st.blobVariant) return;
+    st.blobGen = (st.blobGen || 0) + 1; st.blobs = []; st.blobVariant = null;
+  }
   function loadStudio(stop) {
     const st = stop.studio, v = desktop.matches ? 'd' : 'p';
     if (!st.el || (st.loading && st.variant === v)) return;
     st.frames.forEach(f => f?.close?.());
     st.frames = []; st.variant = v; st.loading = true; st.drawn = -1;
-    const n = st.data[v].frames, order = [0, n-1];
-    for (let i = 1; i < n-1; i++) order.push(i);
-    const load = async i => {
-      const url = '/film/studio/' + st.key + '/' + v + '-' + String(i).padStart(2, '0') + '.webp';
+    if (!st.ctx) sizeStudio(stop);
+    fetchStudio(stop);
+    const decode = async i => {
+      const blob = st.blobs[i];
+      if (!blob || st.frames[i] || st.variant !== v || !st.loading) return;
       try {
-        const blob = await (await fetch(url)).blob();
         const bitmap = await createImageBitmap(blob);
-        if (st.variant !== v) { bitmap.close(); return; }
+        if (st.variant !== v || !st.loading || st.frames[i]) { bitmap.close(); return; }
         st.frames[i] = bitmap;
         if (i === 0 && st.drawn < 0 && st.ctx) paintStudio(st, v, 0);
         if (active === stop) invalidate();
       } catch (error) { st.failed = true; }
     };
-    (async () => { for (let k = 0; k < order.length; k += 2) { await Promise.all(order.slice(k, k+2).map(load)); await new Promise(r => setTimeout(r, 30)); } })();
+    st.onBlob = decode;
+    st.blobs.forEach((blob, i) => decode(i));
   }
   function dropStudio(stop) {
     const st = stop.studio;
     if (!st.el || !st.loading) return;
     st.frames.forEach(f => f?.close?.());
     st.frames = []; st.loading = false; st.variant = null; st.drawn = -1; st.cur = NaN; st.p = NaN; st.goal = undefined; st.clock = NaN;
+    st.onBlob = null;
+    if (st.ctx) { st.canvas.width = st.canvas.height = 1; st.ctx = null; }
+  }
+  function studioAhead(y) {
+    if (y <= 0) return {};
+    for (const stop of stops) {
+      if (!stop.studio.el) continue;
+      const win = studioWindow(stop), to = stop.start + win.s0 - y;
+      if (y < stop.start + win.s1 + .15*h) return {fetch: to < 1.8*h ? stop : null, live: to < .9*h ? stop : null};
+    }
+    return {};
   }
   function sizeStudio(stop) {
     const st = stop.studio;
     if (!st.el) return;
     const W = w, H = floor - mast, r = Math.min(desktop.matches ? 2 : 1.5, devicePixelRatio || 1);
     st.W = W; st.H = H;
-    st.canvas.width = Math.round(W*r); st.canvas.height = Math.round(H*r);
-    st.ctx = st.canvas.getContext('2d', {alpha:false});
-    st.ctx.fillStyle = '#000'; st.ctx.fillRect(0, 0, st.canvas.width, st.canvas.height);
     st.ratio = r; st.drawn = -1;
+    if (st.loading) {
+      st.canvas.width = Math.round(W*r); st.canvas.height = Math.round(H*r);
+      st.ctx = st.canvas.getContext('2d', {alpha:false});
+      st.ctx.fillStyle = '#000'; st.ctx.fillRect(0, 0, st.canvas.width, st.canvas.height);
+    } else if (st.ctx || st.canvas.width > 1) { st.canvas.width = st.canvas.height = 1; st.ctx = null; }
     const copy = st.el.querySelector('.studio-copy');
     st.textTop = copy.offsetTop + parseFloat(getComputedStyle(copy).paddingTop);
     st.limit = desktop.matches ? H - 12 : Math.max(H*.42, st.textTop - 16);
@@ -162,7 +215,7 @@
     st.drawn = i;
   }
   function sweep(stop) {
-    const st = stop.studio, start = performance.now() + 600;
+    const st = stop.studio, start = performance.now() + 450;
     st.sweeping = true;
     function tick(now) {
       if (!moving || !st.actionable || active !== stop || st.drawn < 0 || !st.frames[st.drawn] || document.hidden) {
@@ -170,10 +223,10 @@
         st.sweeping = false; return;
       }
       const resting = now - scrolledAt > 260;
-      if (now > start + 3300 + 120 && st.lastX === null) {
+      if (now > start + 1320 + 120 && st.lastX === null) {
         paintStudio(st, st.variant, st.drawn); st.sweeping = false; st.swept = true; return;
       }
-      const phase = ((now - start) % 5500) / 5500, on = resting && now > start && phase < .6;
+      const phase = ((now - start) % 2200) / 2200, on = resting && now > start && phase < .6;
       const bw = .32*st.W, x = on ? -bw + phase/.6*(st.W + bw) : null;
       const span = [x, st.lastX].filter(v => v !== null && v !== undefined);
       if (span.length) {
@@ -190,8 +243,8 @@
     if (!st.el || !st.ctx) return false;
     const win = studioWindow(stop), v = st.variant || (desktop.matches ? 'd' : 'p');
     const n = st.data[v].frames;
-    if (px > win.s0 + .06*h) st.goal = 1;
-    else if (px < win.s0 + .03*h) st.goal = 0;
+    if (px >= win.s0 + 2) st.goal = 1;
+    else if (px < win.s0 - 2) st.goal = 0;
     else if (st.goal === undefined) st.goal = 0;
     const now = performance.now(), dt = Number.isFinite(st.clock) ? Math.min(64, now - st.clock) : 0;
     st.clock = now;
@@ -210,8 +263,10 @@
     if (labelled !== st.labelled) {
       st.el.classList.toggle('labelled', labelled); st.labelled = labelled;
     }
-    const actionable = tracksReady(stop) && px > win.cardIn && px < win.cardOut;
+    const actionable = px >= win.s0 && px < win.s1;
     if (actionable !== st.actionable) {
+      st.coveredAt = actionable ? performance.now() : 0;
+      st.el.classList.toggle('up', actionable);
       st.el.classList.toggle('actionable', actionable); st.actionable = actionable;
       stop.menu.inert = actionable;
       if (st.copy) st.copy.inert = !actionable;
@@ -234,7 +289,7 @@
   }
 
   function onDecode(img, show) {
-    const loaded = () => img.decode().then(show, invalidate);
+    const loaded = () => img.decode().catch(() => {}).then(() => { if (img.naturalWidth) show?.(); else invalidate(); });
     img.addEventListener('load', loaded);
     if (img.complete && img.naturalWidth) loaded();
   }
@@ -253,7 +308,7 @@
       if (known.has(img)) continue;
       onDecode(img, () => {
         if ([stop.landed, stop.approach, stop.descent, stop.leave].includes(img)) {
-          stop.el.classList.add('has-' + img.className);
+          stop.el.classList.add('has-' + ['descent', 'approach', 'landed', 'leave'].find(c => img.classList.contains(c)));
           stop.el.classList.add('prepared');
           img.parentElement.classList.add('decoded');
           img.dataset.ready = 1;
@@ -432,7 +487,7 @@
     const boxes = carBoxes[stop.el.dataset.key], shape = desktop.matches ? 'l' : 'p';
     const tall = shape === 'l' ? 225 : 400*1920/1080;
     const s = carBoxes.sprite, k = car.offsetWidth*.82/s[4];
-    const distance = roadOf(stop.start - held), point = position(distance + .4*h);
+    const distance = roadAt(stop.start - held), point = position(distance + .4*h);
     const cw = (s[2]-s[0])*k, ch = (s[3]-s[1])*k, ox = ((s[0]+s[2])/2-s[4]/2)*k, oy = ((s[1]+s[3])/2-s[5]/2)*k;
     const cos = Math.cos(point.angle), sin = Math.sin(point.angle);
     const sprite = {x:point.x + ox*cos - oy*sin, y:.4*h + ox*sin + oy*cos,
@@ -494,6 +549,11 @@
     });
   }
   function alignCameras(stop, lazy = false) {
+    const asleep = [...stop.screen.querySelectorAll('img.pd')];
+    asleep.forEach(el => el.classList.remove('pd'));
+    try { return alignCamerasNow(stop, lazy); } finally { asleep.forEach(el => el.classList.add('pd')); }
+  }
+  function alignCamerasNow(stop, lazy = false) {
     if (!stop.approach || !stop.move) return;
     for (const animation of stop.cameraTracks || []) animation.cancel();
     stop.cameraTracks = [];
@@ -541,9 +601,9 @@
       });
       return;
     }
-    const [kOut, rOut] = meetCut(km, rm, prefer, rest);
+    const [, rOut] = meetCut(km, rm, prefer, rest);
     stop.models = {km, rm, rest, prefer:[kRest.X+rest*k.cx, kRest.Y+rest*k.cy], w, mast, floor};
-    stop.swaps = {enter, hMid, aMid, aCut:{X:originX,Y:originY,u:cutZoom}, kOut, rOut, exit};
+    stop.swaps = {enter, hMid, aMid, aCut:{X:originX,Y:originY,u:cutZoom}, rOut, exit};
     const track = (el, frames) => lazy ? stop.trackQueue.push(() => make(el, frames)) : make(el, frames);
     function make(el, frames) {
       const keys = frames.map(([px, props]) => ({...props, offset:clamp(px/stop.range)}));
@@ -557,35 +617,15 @@
     }
     const present = {H:stop.el.classList.contains('has-descent'), A:stop.el.classList.contains('has-approach'),
       K:stop.el.classList.contains('has-landed'), R:stop.el.classList.contains('has-leave')};
-    const layers = {H:D, A, K, R}, cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
+    const layers = {H:D, A, K, R};
     const order = ['H','A','K','R'].filter(n => present[n] && layers[n]);
     stop.order = order;
-    const cleanWin = stop.el.dataset.key === 'dpf' && stop.studio.el && order.includes('K') && order.includes('R') ? studioWindow(stop) : null;
-    stop.cleanAfter = !!cleanWin;
-    for (const n of ['H','A','K','R']) {
-      const img = layers[n];
-      if (!img) continue;
-      const i = order.indexOf(n);
-      if (i < 0) { track(img, [[0,{opacity:0}],[stop.range,{opacity:0}]]); continue; }
-      const c = cuts[n], next = order[i+1];
-      const end = next ? cuts[next] + XF : SWAP.lane;
-      let frames = [[0,{opacity:0}],[at(stop,c-XF),{opacity:0, easing:XEASE}],[at(stop,c+XF),{opacity:1}]];
-      if (cleanWin && n === 'K') frames.push([cleanWin.outA,{opacity:1}],[cleanWin.outA,{opacity:0}]);
-      else if (next) frames.push([at(stop,end),{opacity:1}],[at(stop,end),{opacity:0}]);
-      else frames.push([at(stop,SWAP.lane-XF),{opacity:1, easing:XEASE}],[at(stop,SWAP.lane+XF),{opacity:0}]);
-      if (cleanWin && n === 'R') frames = [[0,{opacity:0}],[cleanWin.outA,{opacity:0}],[cleanWin.outA,{opacity:1}],
-        [at(stop,SWAP.lane-XF),{opacity:1, easing:XEASE}],[at(stop,SWAP.lane+XF),{opacity:0}]];
-      frames.push([stop.range,{opacity:0}]);
-      track(img, frames);
-      if (n === 'K' && stop.smoke) track(stop.smoke, frames);
-    }
+    stop.cleanAfter = !!stop.studio.el && order.includes('K') && order.includes('R');
     const aMidT = shift(am, aMid);
     track(A,[[0,{transform:aMidT}],[at(stop,SWAP.approach),{transform:aMidT}],[at(stop,SWAP.land),{transform:aCut}],
       [at(stop,SWAP.leave),{transform:aCut}],[at(stop,1-SWAP.approach),{transform:aMidT}],[stop.range,{transform:aMidT}]]);
-    const kOutT = shift(km, kOut);
     const kMoves = [[0,{transform:landCut}],[at(stop,.16),{transform:landCut}],[at(stop,.193),{transform:centreZoom(k,rest)}],
-      [at(stop,.249),{transform:centreZoom(k,rest)}],[at(stop,.51),{transform:centreZoom(k,rest+.025)}],
-      [at(stop,.751),{transform:centreZoom(k,rest)}],[at(stop,.807),{transform:centreZoom(k,rest)}],[at(stop,SWAP.leave),{transform:kOutT}],[stop.range,{transform:kOutT}]];
+      [at(stop,SQ - .01),{transform:centreZoom(k,rest+.02)}],[stop.range,{transform:centreZoom(k,rest+.02)}]];
     track(K, kMoves);
     if (stop.smoke) track(stop.smoke, kMoves);
     if (D) {
@@ -596,56 +636,97 @@
       const start = shift(rm, rOut), end = shift(rm, exit);
       track(R,[[0,{transform:start}],[at(stop,SWAP.leave),{transform:start}],[at(stop,SWAP.lane),{transform:end}],[stop.range,{transform:end}]]);
     }
-    let dip = stop.screen.querySelector('.cut-dip');
-    if (!dip) {
-      dip = stop.screen.appendChild(document.createElement('i'));
-      dip.className = 'cut-dip';
-    }
-    Object.assign(dip.style, {top:mast+'px', height:(floor-mast)+'px'});
-    const dips = [[0,{opacity:0}]];
-    for (const c of [...order.filter(n => !(cleanWin && n === 'R')).map(n => cuts[n]), SWAP.lane]) dips.push([at(stop,c-XF),{opacity:0}],[at(stop,c),{opacity:DIP}],[at(stop,c+XF),{opacity:0}]);
-    dips.push([stop.range,{opacity:0}]);
-    track(dip, dips);
-    const side = stop.el.dataset.key === 'engine' ? 1 : -1, win = stop.studio.el ? studioWindow(stop) : null;
-    const ease = 'cubic-bezier(.2,0,0,1)';
-    const off = {opacity:0, transform:'translate3d(' + (side*105) + '%,0,0)', easing:ease}, on = {opacity:1, transform:'translate3d(0,0,0)', easing:ease};
-    const menu = [[0,off],[at(stop,.16),off],[at(stop,.235),on]];
-    const part = (a, b, f) => a + (b - a)*f;
-    if (win) menu.push([win.inA,on],[part(win.inA, win.inB, .4),{...on,opacity:0}],[part(win.outA, win.outB, .6),{...on,opacity:0}],[win.outB,on]);
-    menu.push([at(stop,.765),on],[at(stop,.84),off],[stop.range,off]);
-    track(stop.menu, window.F1J ? F1J.cardKeys({at, stop, win, part}) : menu);
     track(stop.meter, [[0,{transform:'scaleX(0)'}],[at(stop,.22),{transform:'scaleX(0)'}],[at(stop,.8),{transform:'scaleX(1)'}],[stop.range,{transform:'scaleX(1)'}]]);
-    if (win) {
-      const warm = {opacity:.002};
-      track(stop.studio.el, [[0,warm],[win.inA,warm],[win.inB,{opacity:1}],[win.outA,{opacity:1}],
-        [win.outB,warm],[stop.range,warm]]);
-      track(stop.studio.copy, window.F1J ? F1J.studioKeys({stop, win, part}) : [[0,{opacity:0}],[part(win.inA, win.inB, .6),{opacity:0}],[win.inB,{opacity:1}],[win.outA,{opacity:1}],
-        [part(win.outA, win.outB, .4),{opacity:0}],[stop.range,{opacity:0}]]);
-      track(stop.studio.canvas, [[0,{transform:'scale(1.04)'}],[win.inA,{transform:'scale(1.04)'}],[win.inB,{transform:'scale(1)'}],
-        [win.outA,{transform:'scale(1)'}],[win.outB,{transform:'scale(1.04)'}],[stop.range,{transform:'scale(1.04)'}]]);
-    }
     if (lazy) drainTracks(stop); else buildCarTrack();
   }
-
-  function carHidden(stop, px) {
-    if (!stop.order || !stop.order.length) return false;
-    const cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
-    return px >= at(stop, cuts[stop.order[0]] + XF) && px < at(stop, SWAP.lane - XF);
+  function buildCarTrack() { invalidate(); }
+  const RANK = {H:0, A:1, K:2, R:3};
+  const plateEl = (stop, n) => n === 'H' ? stop.descent : n === 'A' ? stop.approach : n === 'K' ? stop.landed : n === 'R' ? stop.leave : null;
+  function instant(el, on) {
+    el.style.transition = 'none';
+    el.classList.toggle('lit', on);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; }));
   }
-  function buildCarTrack() { makeCarTrack(); invalidate(); }
-  function makeCarTrack() {
-    carTrack?.cancel();
-    carTrack = null;
-    if (!scrollTrack || !lastScroll) return;
-    const keys = [{opacity:.999, offset:0}];
-    for (const stop of stops) {
-      if (!stop.order || !stop.order.length) continue;
-      const cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
-      const a = (stop.start + at(stop, cuts[stop.order[0]] + XF))/lastScroll, b = (stop.start + at(stop, SWAP.lane - XF))/lastScroll;
-      keys.push({opacity:.999, offset:a}, {opacity:0, offset:a}, {opacity:0, offset:b}, {opacity:.999, offset:b});
+  function showPlate(stop, n) {
+    if (stop.plateNow === n) return;
+    const now = performance.now();
+    if (n !== null && now < (stop.plateBusy || 0)) {
+      if (!stop.plateTimer) stop.plateTimer = setTimeout(() => { stop.plateTimer = 0; invalidate(); }, stop.plateBusy - now + 4);
+      return;
     }
-    keys.push({opacity:.999, offset:1});
-    carTrack = car.animate(keys, {timeline:scrollTrack, fill:'both'});
+    stop.plateBusy = n === null ? 0 : now + 180;
+    stop.plateNow = n;
+    const to = n ? plateEl(stop, n) : null;
+    const lit = ['H','A','K','R'].filter(m => m !== n && plateEl(stop, m)?.classList.contains('lit'));
+    const covered = n && lit.some(m => RANK[m] > RANK[n]);
+    if (to) { if (covered) instant(to, true); else to.classList.add('lit'); }
+    for (const m of lit) {
+      const el = plateEl(stop, m);
+      if (!n || RANK[m] > RANK[n]) el.classList.remove('lit');
+      else setTimeout(() => { if (stop.plateNow !== m && el.classList.contains('lit')) instant(el, false); }, 280);
+    }
+    if (stop.smoke) stop.smoke.classList.toggle('lit', n === 'K');
+    if (stop === active || !n) car.classList.toggle('hid', !!n);
+  }
+  function wakePics(host) { for (const img of host.querySelectorAll('img')) if (img.naturalWidth) img.decode().catch(() => {}); }
+  function pictureSpan(stop, n) {
+    const win = stop.studio.el ? studioWindow(stop) : null;
+    const end = {H:at(stop, SWAP.approach), A:at(stop, SWAP.land), K:win ? win.s0 : at(stop, SWAP.leave), R:at(stop, SWAP.lane)};
+    const from = {H:at(stop, SWAP.descend), A:at(stop, SWAP.approach), K:at(stop, SWAP.land), R:win ? win.s0 : at(stop, SWAP.leave)};
+    return [from[n], end[n]];
+  }
+  function restPictures(stop, px) {
+    for (const n of stop.order) {
+      const el = plateEl(stop, n);
+      if (!el) continue;
+      const [a, b] = pictureSpan(stop, n), dorm = px < a - .7*h || px > b + .3*h;
+      if (dorm !== !!el.dorm) { el.dorm = dorm; el.classList.toggle('pd', dorm); if (!dorm && el.naturalWidth) el.decode().catch(() => {}); }
+    }
+  }
+  function stageState(stop, px, win) {
+    let plate = null;
+    if (tracksReady(stop) && stop.order?.length && px < at(stop, SWAP.lane)) {
+      const marks = {H:at(stop, SWAP.descend), A:at(stop, SWAP.approach), K:at(stop, SWAP.land), R:at(stop, SWAP.leave)};
+      for (const n of stop.order) if (px >= marks[n]) plate = n;
+      if (win && plate === 'K' && stop.cleanAfter && px >= win.s0) {
+        const t = stop.studio.coveredAt ? performance.now() - stop.studio.coveredAt : -1;
+        if (t > 320) plate = 'R';
+        else if (!stop.coverTimer) stop.coverTimer = setTimeout(() => { stop.coverTimer = 0; invalidate(); }, t < 0 ? 340 : 330 - t);
+      }
+    }
+    showPlate(stop, plate);
+    const card = px >= at(stop, CARD_IN) && px < (win ? win.s0 : at(stop, SWAP.leave));
+    if (card !== stop.actionable) { stop.el.classList.toggle('actionable', card); stop.actionable = card; }
+  }
+  let nextEl = null, nextKey = null, heroOut = 0, quoteTop = Infinity, quoteGate = Infinity;
+  const mastEl = document.querySelector('.home-mast');
+  let atHero = null, heroGone = null, heroGoneY = Infinity;
+  const heroEl = journey.querySelector('.e8-hero');
+  function updateNext(y, current) {
+    const hero = moving && y < heroOut;
+    if (hero !== atHero) { atHero = hero; mastEl?.classList.toggle('at-hero', hero); }
+    const gone = moving && y >= heroGoneY;
+    if (gone !== heroGone) { heroGone = gone; heroEl?.classList.toggle('gone', gone); }
+    if (!nextEl) return;
+    let target = null;
+    const cardUp = current && (current.actionable || current.studio.actionable);
+    if (moving && !cardUp && y > heroOut && y < quoteGate && !quoteCard?.classList.contains('q-shown')) {
+      target = 'quote';
+      for (const stop of stops) {
+        const done = stop.start + (stop.studio.el ? studioWindow(stop).s1 : at(stop, SWAP.leave));
+        if (y < done) { target = stop; break; }
+      }
+    }
+    const key = target ? (target === 'quote' ? 'quote' : target.el.dataset.key) : '';
+    if (key === nextKey) return;
+    nextKey = key;
+    if (target) {
+      const i = stops.indexOf(target);
+      const name = target === 'quote' ? 'Get a quote' : (target.menu.querySelector('.jtitle')?.textContent || '').trim();
+      nextEl.firstChild.textContent = target === 'quote' ? 'Next' : 'Next stop · ' + (i + 1) + ' of ' + stops.length;
+      nextEl.lastChild.textContent = name;
+    }
+    nextEl.classList.toggle('on', !!target);
   }
 
   function measure(y) {
@@ -676,10 +757,11 @@
       stop.base = Math.min(stop.range, base*h);
       stop.studio.span = stop.range - stop.base;
     });
+    let laid = 0;
     tileMap = tiles.map((tile, i) => {
-      const top = tile.getBoundingClientRect().top + y;
-      const pinned = stops.reduce((sum, stop) => sum + (stop.start < top ? Math.min(stop.range, top - stop.start) : 0), 0);
-      return {d:top - pinned, len:tile.offsetHeight, road:offsets[i], roadLen:route[i].height*unit};
+      const m = {d:laid, len:tile.offsetHeight, road:offsets[i], roadLen:route[i].height*unit};
+      laid += m.len;
+      return m;
     });
     let before = 0;
     for (const stop of stops) {
@@ -689,8 +771,19 @@
     stops.forEach(sizeStudio);
     stops.forEach(alignCameras);
     const totalPins = stops.reduce((sum, stop) => sum + stop.range, 0);
-    parkingEnd = Math.min(park, roadOf(lastScroll - totalPins) + .4 * h - 2);
+    parkingEnd = Math.min(park, roadAt(lastScroll - totalPins) + .4 * h - 2);
     window.F1J?.progress(journey, scrollTrack, stops.at(-1).start + stops.at(-1).range, h);
+    const heroText = [...tiles[0].querySelectorAll('h1, p, li, a')].filter(el => el.offsetParent);
+    const heroBottom = heroText.length ? Math.max(...heroText.map(el => el.getBoundingClientRect().bottom + y)) : 0;
+    heroOut = heroBottom - mast - 20;
+    heroOut = Math.min(heroOut, stops[0].start);
+    heroGoneY = Math.min(heroBottom - mast + 2, stops[0].start - 2);
+    if (quoteCard) {
+      const shift = new DOMMatrixReadOnly(getComputedStyle(quoteCard).transform).m42 || 0;
+      quoteTop = quoteCard.getBoundingClientRect().top - shift + y;
+    } else quoteTop = Infinity;
+    const capBottom = nextEl ? innerHeight - (parseFloat(getComputedStyle(nextEl).bottom) || 0) : floor;
+    quoteGate = quoteTop - capBottom - 24;
     window.F1J?.rail(journey, stops, active, y);
     document.documentElement.classList.toggle('native-pin', nativePlate);
     plates.forEach((plate, i) => {
@@ -719,9 +812,9 @@
         for (const [p,...key] of stop.move.keys) lens(stop.start+at(stop,p),key);
         held += stop.range;
       }
-      for (const t of tileMap) for (const d of [t.d, t.d + t.len]) { const yy = scrollOfDist(d); if (yy > 0 && yy < lastScroll) marks.add(yy); }
+      for (const t of tileMap) for (const d of [t.d, t.d + t.len]) { const yy = scrollOfDist(d - .4*h); if (yy > 0 && yy < lastScroll) marks.add(yy); }
       lanes.length = 0;
-      for (const yy of [...marks].sort((a, b) => a - b)) lane(yy, roadOf(distOfScroll(yy)));
+      for (const yy of [...marks].sort((a, b) => a - b)) lane(yy, roadAt(distOfScroll(yy)));
       lens(lastScroll,[1,0,0,0]);
       for (const [layer,keys] of [[road,lanes],[camera,zooms],[dim,shades]]) {
         for (let i = 1; i < keys.length; i++) if (keys[i].offset < keys[i-1].offset) keys[i].offset = keys[i-1].offset;
@@ -758,6 +851,7 @@
     const k = d - t.d;
     return k <= t.len ? t.road + k*t.roadLen/t.len : t.road + t.roadLen + (k - t.len);
   }
+  const roadAt = d => roadOf(d + .4*h) - .4*h;
   function distOfScroll(y) {
     const s = Math.min(y, limit);
     return s - stops.reduce((sum, stop) => sum + clamp(s - stop.start, stop.range), 0);
@@ -834,19 +928,19 @@
     const rest = now - Math.max(scrolledAt, stop.smokeFrom || 0);
     const rate = !stop.smokeOn || document.hidden ? 0 : Math.min(1, (now - stop.smokeFrom)/400) * (rest < 3500 ? 1 : Math.max(0, 1 - (rest - 3500)/1500));
     if (rate > 0) for (const [x, y] of stop.pipes) {
-      stop.carry = (stop.carry || 0) + rate*7*dt;
-      while (stop.carry >= 1 && stop.puffs.length < 60) {
+      stop.carry = (stop.carry || 0) + rate*11*dt;
+      while (stop.carry >= 1 && stop.puffs.length < 90) {
         stop.carry -= 1;
-        stop.puffs.push({x:x + (Math.random() - .5)*.04*u, y, vx:(Math.random() - .5)*.3*u, vy:(.35 + Math.random()*.25)*u,
-          life:2.4 + Math.random()*.8, t:0, s0:(.08 + Math.random()*.05)*u, grow:(.8 + Math.random()*.5)*u,
-          a:.07 + Math.random()*.06, k:Math.floor(Math.random()*3), rot:Math.random()*6.28, spin:(Math.random() - .5)*.5});
+        stop.puffs.push({x:x + (Math.random() - .5)*.04*u, y, vx:(Math.random() - .5)*.3*u, vy:(.12 + Math.random()*.16)*u,
+          life:2.6 + Math.random()*.9, t:0, s0:(.08 + Math.random()*.05)*u, grow:(.9 + Math.random()*.5)*u,
+          a:.15 + Math.random()*.1, k:Math.floor(Math.random()*3), rot:Math.random()*6.28, spin:(Math.random() - .5)*.5});
       }
     }
     g.clearRect(0, 0, c.width, c.height);
     stop.puffs = stop.puffs.filter(q => (q.t += dt) < q.life);
     for (const q of stop.puffs) {
       const f = q.t/q.life;
-      q.vy = q.vy*Math.pow(.38, dt) - .25*u*dt; q.vx = q.vx*Math.pow(.6, dt) - .18*u*dt;
+      q.vy = q.vy*Math.pow(.4, dt) - .5*u*dt; q.vx = q.vx*Math.pow(.6, dt) - .14*u*dt;
       q.x += q.vx*dt; q.y += q.vy*dt; q.rot += q.spin*dt;
       const size = q.s0 + q.grow*Math.pow(f, .7), alpha = q.a*Math.min(1, f/.08)*Math.pow(1 - f, 1.1);
       g.globalAlpha = alpha;
@@ -860,15 +954,10 @@
 
   function titleFrame(stop, q, px) {
     const win = stop.studio.el ? studioWindow(stop) : null;
-    const actionable = tracksReady(stop) ? Math.min(q, 1 - q) > .12 && !(win && px > win.laneOff && px < win.laneOn) : true;
-    if (actionable !== stop.actionable) {
-      stop.el.classList.toggle('actionable', actionable);
-      stop.actionable = actionable;
-    }
+    stageState(stop, px, win);
     if (!scrollTrack) for (const animation of stop.cameraTracks || []) animation.currentTime = 1000*px/stop.range;
     if (stop.smoke) smokeBeat(stop, px, win);
     if (win && px > win.inA - h && px < win.outB + h) {
-      if (!stop.studio.loading || stop.studio.variant !== (desktop.matches ? 'd' : 'p')) loadStudio(stop);
       if (drawStudio(stop, px)) { again = true; wake(); }
     }
   }
@@ -897,15 +986,29 @@
         px = elapsed;
         progress = qOf(stop, elapsed);
       }
-      if (stop.studio.loading && (y < stop.start - 4*h || y > stop.start + stop.range + 2*h)) dropStudio(stop);
-      else if (stop.studio.el && y > stop.start - 2.5*h && y < stop.start + stop.range && (!stop.studio.loading || stop.studio.variant !== (desktop.matches ? 'd' : 'p'))) loadStudio(stop);
     }
-    distance = roadOf(distance);
+    const {fetch: near, live} = studioAhead(y), ni = stops.indexOf(near);
+    for (const [k, stop] of stops.entries()) {
+      if (!stop.studio.el) continue;
+      if (stop === live) loadStudio(stop);
+      else {
+        dropStudio(stop);
+        if (stop === near) fetchStudio(stop);
+        else if (ni >= 0 && ni - k !== 1) forgetStudio(stop);
+      }
+    }
+    distance = roadAt(distance);
     if (offsets) for (let i = 0; i < plates.length; i++) if (plateState[i] === null && offsets[i] < distance + 1.6*viewHeight) preparePlate(i);
+    if (offsets) for (let i = 0; i < plates.length; i++) if (plateState[i]) {
+      const top = offsets[i], bottom = top + route[i].height*unit;
+      const dorm = bottom < distance - .6*viewHeight || top > distance + 1.5*viewHeight;
+      if (dorm !== plates[i].dorm) { plates[i].dorm = dorm; plates[i].classList.toggle('pdorm', dorm); if (!dorm) wakePics(plates[i]); }
+    }
     for (const stop of stops) {
       if ((stop.alignWanted || stop.trackQueue?.length) && nearStop(stop)) settleAlign(stop);
       const far = stop !== stops.at(-1) && y > stop.start + stop.range + FAR*h;
       if (far !== stop.far) { stop.el.classList.toggle('far', far); stop.far = far; }
+      if (stop.order?.length) restPictures(stop, y - stop.start);
     }
     const changedStop = current !== active;
     if (changedStop) {
@@ -914,8 +1017,9 @@
         active.el.classList.remove('active', 'actionable');
         active.actionable = false;
         active.menu.inert = false;
+        showPlate(active, null);
         if (active.smoke) smokeBeat(active, -1, null);
-        if (active.studio.el) { active.studio.actionable = false; active.studio.el.classList.remove('actionable'); if (active.studio.copy) active.studio.copy.inert = true; }
+        if (active.studio.el) { active.studio.actionable = false; active.studio.el.classList.remove('actionable', 'up'); if (active.studio.copy) active.studio.copy.inert = true; window.F1J?.studio(journey, false); }
       }
       active = current;
       journey.classList.toggle('in-stop', !!current);
@@ -933,6 +1037,8 @@
         if (changedStop) current.el.classList.add('active');
         titleFrame(current, progress, px);
       }
+      updateNext(y, current);
+      debugPaint(y);
       paintedY = y;
       lastY = distance;
       lastTarget = shown = at;
@@ -954,7 +1060,6 @@
       const [Z, tx, ty, shade] = laneAt(current, progress);
       camera.style.transformOrigin = '0 0';
       camera.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + Z + ')';
-      if (!scrollTrack) car.style.opacity = carHidden(current, px) ? 0 : .999;
       dim.style.opacity = .085 * shade;
     } else if (heroNow(y)) {
       const [Z, tx, ty] = heroLens(y, heroNow(y));
@@ -969,6 +1074,8 @@
       if (!current.el.classList.contains('active')) current.el.classList.add('active');
       titleFrame(current, progress, px);
     }
+    updateNext(y, current);
+    debugPaint(y);
     paintedY = y;
     lastTarget = target;
     lastY = distance;
@@ -1076,9 +1183,19 @@
   if (quoteCard && window.IntersectionObserver) new IntersectionObserver(([entry]) => {
     if (entry.intersectionRatio >= .15) quoteCard.classList.add('q-shown');
     else if (!entry.isIntersecting) quoteCard.classList.remove('q-shown');
+    invalidate();
     quickBar?.classList.toggle('q-hide', entry.intersectionRatio >= .35);
   }, {threshold:[0, .15, .35]}).observe(quoteCard);
   else quoteCard?.classList.add('q-shown');
+  const barRecheck = () => setTimeout(() => {
+    if (!quoteCard || !quickBar) return;
+    const r = quoteCard.getBoundingClientRect(), seen = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    quickBar.classList.toggle('q-hide', r.height > 0 && seen / r.height >= .35);
+    if (seen / (r.height || 1) >= .15) quoteCard.classList.add('q-shown');
+  }, 300);
+  addEventListener('load', barRecheck, {once:true});
+  addEventListener('hashchange', barRecheck);
+  if (location.hash) barRecheck();
 
   let dappleOff = false, dappleTimer = 0;
   const dapple = document.createElement('i');
@@ -1091,6 +1208,11 @@
     document.documentElement.classList.toggle('moving', moving);
     fallbackObserver?.disconnect();
     if (moving) {
+      if (!nextEl) {
+        nextEl = journey.appendChild(document.createElement('p'));
+        nextEl.className = 'jnext'; nextEl.setAttribute('aria-hidden', 'true');
+        nextEl.append(document.createElement('span'), document.createElement('b'));
+      }
       stops.forEach(stop => { if (stop.studio.copy && !stop.studio.actionable) stop.studio.copy.inert = true; });
       plates.forEach(plate => road.append(plate));
       stops.forEach(stop => stop.studio.el && stop.screen.append(stop.studio.el));
@@ -1123,7 +1245,9 @@
         plate.hidden = false;
         tiles[i].prepend(plate);
       });
-      carTrack?.cancel();
+      for (const stop of stops) { for (const el of [stop.landed, stop.approach, stop.descent, stop.leave, stop.smoke]) el?.classList.remove('lit'); stop.plateNow = undefined; stop.studio.el?.classList.remove('up'); }
+      car.classList.remove('hid');
+      nextEl?.classList.remove('on'); nextKey = null; mastEl?.classList.remove('at-hero'); atHero = null; heroEl?.classList.remove('gone'); heroGone = null;
       car.style.removeProperty('transform');
       car.style.removeProperty('opacity');
       tiles.at(-1).append(car);
@@ -1151,47 +1275,89 @@
     if (link && link.hash && link.pathname === '/' && link.hash === location.hash) hashTarget();
   });
   addEventListener('scroll', followScroll, {passive:true});
-  let dissolveTimer = 0, dissolving = 0;
-  const MAX_SELF_SCROLL = 40;
-  function windowsOf(stop) {
-    const list = [], cuts = {H:SWAP.descend, A:SWAP.approach, K:SWAP.land, R:SWAP.leave};
-    for (const c of [...(stop.order || []).filter(n => !(stop.cleanAfter && n === 'R')).map(n => cuts[n]), SWAP.lane]) list.push([at(stop, c - XF), at(stop, c + XF)]);
-    list.push([at(stop, .10), at(stop, .16)], [at(stop, .84), at(stop, .90)]);
-    if (stop.studio.el) { const win = studioWindow(stop); list.push([win.inA, win.inB], [win.outA, win.outB]); }
-    list.sort((a, b) => a[0] - b[0]);
-    const merged = [];
-    for (const [a, b] of list) { const last = merged.at(-1); if (last && a <= last[1]) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
-    return merged;
-  }
-  function finishDissolve() {
-    if (!moving || touching || dirty) return;
-    const y = scrollY, stop = stops.find(s => y > s.start && y < s.start + s.range);
-    if (!stop) return;
-    const px = y - stop.start, hit = windowsOf(stop).find(([a, b]) => px > a + .5 && px < b - .5);
-    if (!hit) return;
-    const back = px - hit[0] + 1, ahead = hit[1] - px + 1;
-    const order = scrollDir > 0 ? [1] : scrollDir < 0 ? [-1] : ahead < back ? [1, -1] : [-1, 1];
-    const pick = order.find(d => (d > 0 ? ahead : back) <= MAX_SELF_SCROLL);
-    if (!pick) return;
-    const to = Math.round(stop.start + (pick > 0 ? hit[1] + 1 : hit[0] - 1));
-    const from = y, start = performance.now(), duration = 200;
-    let previous = from;
-    cancelAnimationFrame(dissolving);
-    function step(now) {
-      if (touching || scrollY !== previous) return;
-      const t = clamp((now - start)/duration);
-      scrollTo({top:from + (to - from)*(1 - (1 - t)**3), behavior:'instant'});
-      previous = scrollY;
-      if (t < 1) dissolving = requestAnimationFrame(step);
-    }
-    dissolving = requestAnimationFrame(step);
-  }
   let scrollDir = 0, dirY = scrollY;
   addEventListener('scroll', () => {
     scrolledAt = performance.now();
-    clearTimeout(dissolveTimer);
-    dissolveTimer = setTimeout(finishDissolve, 230);
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(laneSelfCheck, 450);
   }, {passive:true});
+  let checkTimer = 0, checkFails = 0, laneMode = scrollTrack ? 'native' : 'js', lastCheck = '-';
+  function laneSelfCheck() {
+    if (!moving || broken || dirty || document.hidden || !lastScroll) return;
+    if (Math.abs(document.documentElement.scrollHeight - innerHeight - lastScroll) > 1) { guardedResize(); return; }
+    if (performance.now() - scrolledAt < 400 || frame || Math.abs(window.scrollY - paintedY) > 1) { checkTimer = setTimeout(laneSelfCheck, 300); return; }
+    const y = window.scrollY, issues = [];
+    if (y > 40 && y < limit - h) {
+      const m = new DOMMatrixReadOnly(getComputedStyle(road).transform);
+      const want = roadAt(distOfScroll(Math.min(y, limit)));
+      if (Math.abs(-m.m42 - want) > 24) issues.push('road ' + Math.round(-m.m42) + '/' + Math.round(want));
+    }
+    const pinned = stops.find(stop => y > stop.start + 2 && y < stop.start + stop.range - 2);
+    if (pinned) {
+      const r = pinned.screen.getBoundingClientRect();
+      if (Math.abs(r.top) > 3) issues.push('pin ' + Math.round(r.top));
+    }
+    lastCheck = issues.join(' ') || 'ok';
+    debugPaint(y);
+    if (!issues.length) { checkFails = 0; return; }
+    if (++checkFails < 3) { checkTimer = setTimeout(laneSelfCheck, 400); return; }
+    checkFails = 0;
+    if (laneParam === 'native') return;
+    if (scrollTrack && !issues.some(i => i.startsWith('pin'))) toJsPath(); else { laneMode = 'static'; fail(); debugPaint(y); }
+  }
+  function toJsPath() {
+    laneMode = 'js';
+    nativePlate = false;
+    for (const animation of tracks.splice(0)) animation.cancel();
+    for (const stop of stops) { for (const animation of stop.cameraTracks || []) animation.cancel(); stop.cameraTracks = []; }
+    window.F1J?.progress(journey, null);
+    scrollTrack = null;
+    camera.style.transform = ''; road.style.transform = '';
+    dirty = true; invalidate();
+  }
+  const debugEl = new URLSearchParams(location.search).get('lanedebug') === '1' ? document.createElement('pre') : null;
+  let unitProbe = null;
+  if (debugEl) {
+    debugEl.setAttribute('aria-hidden', 'true');
+    Object.assign(debugEl.style, {position:'fixed', left:'6px', top:'calc(env(safe-area-inset-top) + 64px)', zIndex:'99', margin:'0',
+      padding:'6px 8px', font:'11px/1.35 ui-monospace,Menlo,monospace', background:'#000000d0', color:'#9fe89f', pointerEvents:'none',
+      whiteSpace:'pre', borderRadius:'4px'});
+    document.body.appendChild(debugEl);
+    unitProbe = ['svh', 'lvh', 'dvh'].map(u => { const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;visibility:hidden;pointer-events:none;height:100' + u; document.body.appendChild(d); return d; });
+  }
+  if (debugEl) window.F1DBG = {
+    expect() {
+      const y = window.scrollY, stop = stops.find(s => y > s.start && y < s.start + s.range);
+      if (!stop || !moving) return {y, stop:null, mode:broken ? 'static' : laneMode, check:lastCheck, moving};
+      const px = y - stop.start, win = stop.studio.el ? studioWindow(stop) : null;
+      let plate = null;
+      if (stop.order?.length && px < at(stop, SWAP.lane)) {
+        const marks = {H:at(stop, SWAP.descend), A:at(stop, SWAP.approach), K:at(stop, SWAP.land), R:at(stop, SWAP.leave)};
+        for (const n of stop.order) if (px >= marks[n]) plate = n;
+      }
+      const studio = !!win && px >= win.s0 && px < win.s1;
+      const card = px >= at(stop, CARD_IN) && px < (win ? win.s0 : at(stop, SWAP.leave));
+      return {y, stop:stop.el.dataset.key, plate, card, studio, px:Math.round(px), mode:laneMode, check:lastCheck};
+    },
+    painted() {
+      const op = el => { let o = 1, n = el; while (n && n.nodeType === 1) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') return 0; o *= +cs.opacity; n = n.parentElement; } return +o.toFixed(3); };
+      return {y:window.scrollY, stops:stops.map(stop => ({key:stop.el.dataset.key,
+        plates:Object.fromEntries(['H','A','K','R'].map(n => [n, plateEl(stop, n) ? op(plateEl(stop, n)) : null])),
+        card:op(stop.menu), studio:stop.studio.el ? op(stop.studio.el) : null, studioCard:stop.studio.copy ? op(stop.studio.copy) : null})),
+        caption:nextEl ? op(nextEl) : 0, captionText:nextEl?.textContent || ''};
+    }
+  };
+  function debugPaint(y) {
+    if (!debugEl) return;
+    const vv = window.visualViewport, plate = active ? (active.plateNow || '-') : '-';
+    debugEl.textContent = ['lane ' + (broken ? 'static' : laneMode) + '  F1LANE ' + window.F1LANE,
+      'inner ' + innerWidth + 'x' + innerHeight + '  vv ' + (vv ? Math.round(vv.width) + 'x' + Math.round(vv.height) : '-'),
+      'svh/lvh/dvh ' + unitProbe.map(d => d.offsetHeight).join('/') + '  h ' + Math.round(h || 0),
+      'scrollY ' + Math.round(y ?? scrollY) + '  stop ' + (active ? active.el.dataset.key : '-') + '  plate ' + plate +
+        '  card ' + (active ? (active.actionable ? 'lane' : active.studio.actionable ? 'inside' : '-') : '-'),
+      'check ' + lastCheck].join('\n');
+  }
   let touching = false, manual = false, settling = 0, restTimer = 0, direction = 0, inputY;
   function takeControl(event) {
     cancelAnimationFrame(settling);
@@ -1234,9 +1400,21 @@
   });
   reduced.addEventListener('change', motion);
   desktop.addEventListener('change', () => { resize(); document.querySelectorAll('canvas.leaf-drift').forEach(paintLeaf); });
+  let reTimes = [];
+  function guardedResize() {
+    const now = performance.now();
+    reTimes = reTimes.filter(t => now - t < 1000);
+    if (reTimes.length >= 3) return;
+    reTimes.push(now);
+    resize();
+  }
+  addEventListener('scroll', () => { if (reTimes.length >= 3) reTimes = []; }, {passive:true});
   new ResizeObserver(([entry]) => {
-    if (entry.contentRect.width !== w || entry.contentRect.height !== viewHeight) resize();
+    if (entry.contentRect.width !== w || entry.contentRect.height !== viewHeight) guardedResize();
   }).observe(view);
+  new ResizeObserver(() => {
+    if (moving && lastScroll && Math.abs(document.documentElement.scrollHeight - innerHeight - lastScroll) > 1) guardedResize();
+  }).observe(document.body);
   motion();
   }
 })();
