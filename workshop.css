@@ -1,4 +1,5 @@
 @font-face{font-family:Archivo;src:url('/assets/archivo.woff2') format('woff2');font-weight:100 900;font-display:swap}
+html{touch-action:manipulation}
 :root{
   --oil:#191b1b;--cream:#f4f2eb;--muted:#c7c9c3;--line:#494d4b;--red:#c8102e;
   --card-border:#d4d3ca;--card-shadow:0 3px 12px #080a0a20;
