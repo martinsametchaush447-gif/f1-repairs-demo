@@ -343,7 +343,7 @@
       var o, ty = 0, tyB = 0;
       if (G.heroLag) {
         var b = G.heroEnd, q = clamp(sc / b, 0, 1);
-        o = 1 - smooth(0.18, 1, q);
+        o = 1 - smooth(0.04, 0.62, q);
         ty = G.lagA * b * q; tyB = G.lagB * b * q;
         heroA.style.transform = ty ? 'translate3d(0,' + fmt(ty) + 'px,0)' : '';
         heroB.style.transform = tyB ? 'translate3d(0,' + fmt(tyB) + 'px,0)' : '';
