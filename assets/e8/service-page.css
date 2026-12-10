@@ -176,7 +176,7 @@ a.svc-pl__row:active{background:var(--surface-selected)}
   .svc-btn,.svc-crumb a,.svc-pl__row{transition:none}
   .svc-btn:active{transform:none}
 }
-@media (min-width: 1440px) { .svc-h1 { font-size: clamp(80px, 5.2vw, 100px); } }
+@media (min-width: 1440px) { .svc-h1 { font-size: clamp(80px, 5.2vw, 92px); } }
 
 .svc-signs__list .svc-sign { display: block; }
 .svc-signs__list .svc-sign__line { display: block; margin-top: 6px; font-weight: 400; font-size: 17px; line-height: 1.45; letter-spacing: 0;
@@ -196,3 +196,15 @@ a.svc-pl__row:active{background:var(--surface-selected)}
   .svc-slot--faq .e8f-q:hover .e8f-ic{border-color:var(--ink-900,#191b1b)}
 }
 @media (max-width:899.98px){.svc-slot--faq{padding-bottom:72px}}
+
+@media (min-width: 900px) {
+  .svc[data-service="tow"] .svc-hero { --svc-pic-x: 55%; }
+  .svc[data-service="tow"] .svc-hero__pic img { object-fit: contain; object-position: 70% 50%; }
+  .svc[data-service="tow"] .svc-facts { max-width: min(520px, 46vw); }   .svc[data-service="tow"] .svc-hero::before {
+    background: linear-gradient(90deg, var(--surface-sunken) 0%, var(--surface-sunken) var(--svc-pic-x), rgb(15 17 16 / 0) calc(var(--svc-pic-x) + 6%)),
+                linear-gradient(0deg, rgb(15 17 16 / .8) 0%, rgb(15 17 16 / 0) 24%); }
+}
+@media (min-width: 1000px) { .svc[data-service="tow"] .svc-hero { --svc-pic-x: 50%; } }
+@media (min-width: 1100px) { .svc[data-service="tow"] .svc-hero { --svc-pic-x: 45%; } }
+@media (min-width: 1280px) { .svc[data-service="tow"] .svc-hero { --svc-pic-x: 40%; } }
+@media (min-width: 1440px) { .svc[data-service="tow"] .svc-hero { --svc-pic-x: 36%; } }

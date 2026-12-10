@@ -1,6 +1,6 @@
 @font-face{font-family:Archivo;src:url('/assets/archivo.woff2') format('woff2');font-weight:100 900;font-display:swap}
 :root{
-  --oil:#191b1b;--cream:#f4f2eb;--muted:#c7c9c3;--line:#494d4b;--red:#ad382d;
+  --oil:#191b1b;--cream:#f4f2eb;--muted:#c7c9c3;--line:#494d4b;--red:#c8102e;
   --card-border:#d4d3ca;--card-shadow:0 3px 12px #080a0a20;
   --p:min(.1282051282vw,.666666667px);--bar-height:64px;
   color-scheme:dark;scroll-padding-bottom:calc(var(--bar-height) + env(safe-area-inset-bottom))
@@ -38,14 +38,14 @@ img{display:block}
 .bar-actions a:active,.button:active{transform:translateY(1px) scale(.985)}
 @media(hover:hover) and (pointer:fine){
  .bar-call:hover{background:#323634}
- .bar-quote:hover,.signal:hover{background:#953027}
+ .bar-quote:hover,.signal:hover{background:#a50d26}
  .section-link:hover,.related a:hover,.quote a:hover{text-decoration:underline;text-underline-offset:.16em}
 }
 .mast,.service-main,.utility{width:min(100%,520px);margin:auto}
 .mast{padding:16px 24px 12px}
 .mast .brand{width:176px}
 .service-main,.utility{padding:0 24px 48px}
-.service-lead::before,.service-main::before,.locality::after,.stop-title::after,.more-title::after,.quote h2::after{
+.service-lead::before,.service-main::before,.locality::after,.stop-title::after,.more-title::after{
  content:"";display:block;width:40px;height:2px;background:var(--red)
 }
 .service-main::before{display:none}

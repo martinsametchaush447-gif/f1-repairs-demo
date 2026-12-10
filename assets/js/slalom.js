@@ -19,6 +19,8 @@
   var head = document.querySelector('.sl-head');
   var heroIn = head && head.querySelector('.hero-in');
   var heroCta = head && head.querySelector('.hero-cta');
+  var heroPlace = head && head.querySelector('.hero-place');
+  var heroA = head && head.querySelector('.hero-a'), heroB = head && head.querySelector('.hero-b');
   var studio = document.querySelector('.sl-studio');
   var mast = document.querySelector('.home-mast');
   var count = document.querySelector('.sl-count'), countNum = count && count.querySelector('b'), countKey = '', curN = -1;
@@ -35,6 +37,8 @@
   var probeL = document.querySelector('.sl-probe-l');
   var SMOOTH = 44;
   var TRAIL_T = 150, TRAIL_MAX = 0.46, TRAIL_Q = 0.76;
+  var HERO_LAG = 0.45;
+  var entryLock = null;
   var G = null;
   var shown = NaN, lastT = 0, carV = 0, prevTarget = NaN, lastKey = '', lastEntry = '', heroGone = false, atHero = null;
   var spd = 0, trA = 0, swB = 0, roll = 0;
@@ -49,7 +53,7 @@
     root.classList.remove('sl-live', 'sl-ready');
     report.error = String(e && e.stack || e); report.mode = 'static';
     try {
-      [car, shade, plane, studio, heroIn, bayEl, count, glow, lamps].concat(dots || [], ghosts || []).forEach(function (el) { if (el) el.removeAttribute('style'); });
+      [car, shade, plane, studio, heroIn, heroPlace, heroA, heroB, bayEl, count, glow, lamps].concat(dots || [], ghosts || []).forEach(function (el) { if (el) el.removeAttribute('style'); });
       (gateEls || []).forEach(function (g) { g.querySelectorAll('[style]').forEach(function (el) { el.removeAttribute('style'); }); g.classList.remove('near'); });
       if (head) head.classList.remove('gone');
     } catch (_) {}
@@ -260,10 +264,13 @@
     var vis = svh - barH - headH;
     var ext = G.hl * 1.08 + 6;
     var g0 = G.gates[0];
-    G.ya0 = clamp(G.fTop + g0.ay, headH + ext, headH + vis - ext);
-    G.yaMid = Math.min(G.ya0, headH + vis * (G.desk ? 0.44 : 0.40));
+    var visE = entrySvh(svh) - barH - headH;
+    var ya0E = clamp(G.fTop + g0.ay, headH + ext, headH + visE - ext);
+    var yaMidE = Math.min(ya0E, headH + visE * (G.desk ? 0.44 : 0.40));
+    G.E = Math.max(2 * (ya0E - yaMidE), visE * (G.desk ? 0.32 : 0.40));
+    G.ya0 = Math.min(ya0E, headH + vis - ext);
+    G.yaMid = Math.min(G.ya0, yaMidE);
     G.D = G.ya0 - G.yaMid;
-    G.E = Math.max(2 * G.D, vis * (G.desk ? 0.32 : 0.40));
     G.s0 = G.ya0 - G.fTop;
     G.head = headH; G.barH = barH; G.vis = vis; G.ext = ext;
     var docH = document.documentElement.scrollHeight;
@@ -282,10 +289,27 @@
       studio.style.setProperty('--sr', Math.round(G.studioR) + 'px');
     }
     if (heroCta) { var co = off(heroCta, null); G.ctaBottom = co.y + co.h; }
-    report.entry = { ya0: Math.round(G.ya0), yaMid: Math.round(G.yaMid), E: Math.round(G.E), vis: Math.round(vis) };
+    var title = head && head.querySelector('.hero-title');
+    G.heroLag = !!(heroIn && title && heroA && heroB && window.matchMedia('(min-width: 900px) and (min-height: 521px)').matches);
+    if (G.heroLag) {
+      var tTop = off(title, null).y, bTop = off(heroB.firstElementChild || heroB, null).y;
+      G.heroEnd = clamp((tTop - headH - 4) / (1 - HERO_LAG), 120, 220);
+      G.lagA = clamp(1 - (tTop - headH - 4) / G.heroEnd, 0, 0.9);
+      G.lagB = clamp(1 - (bTop - headH - 4) / G.heroEnd, 0, 0.9);
+      G.placeEnd = heroPlace ? clamp((off(heroPlace, null).y - headH - 2) / (1 - G.lagA), 30, G.heroEnd) : 0;
+    } else { G.heroEnd = 0; G.lagA = G.lagB = 0; G.placeEnd = 0; }
+    report.entry = { ya0: Math.round(G.ya0), yaMid: Math.round(G.yaMid), E: Math.round(G.E), vis: Math.round(vis), visE: Math.round(visE),
+                     heroEnd: Math.round(G.heroEnd), lagA: fmt(G.lagA), lagB: fmt(G.lagB), placeEnd: Math.round(G.placeEnd) };
     lastKey = ''; lastEntry = '';
   }
   function vw() { return document.documentElement.clientWidth; }
+  function entrySvh(svh) {
+    var w = floor.clientWidth;
+    var touch = vw() < 900 || window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (!touch || !entryLock || entryLock.w !== w || Math.abs(svh - entryLock.svh) > 200) entryLock = { w: w, svh: svh };
+    report.entryLock = entryLock.svh;
+    return entryLock.svh;
+  }
 
   function hEntry(t) { return 2 * t - 2 * t * t * t + t * t * t * t; }
   function targetS() {
@@ -302,7 +326,7 @@
   }
   function entry(sc) {
     var t = clamp(sc / G.E, 0, 1);
-    var key = Math.round(t * 400);
+    var key = Math.round(t * 400) + (G.heroLag ? ':' + Math.round(clamp(sc / G.heroEnd, 0, 1) * 400) : '');
     if (key === lastEntry) return;
     lastEntry = key;
     var u = smooth(0, 1, t);
@@ -316,12 +340,22 @@
     }
     if (studio) studio.style.opacity = (1 - smooth(0.06, 0.92, t)).toFixed(3);
     if (heroIn) {
-      var o = 1 - smooth(0.28, 0.96, t);
+      var o, ty = 0, tyB = 0;
+      if (G.heroLag) {
+        var b = G.heroEnd, q = clamp(sc / b, 0, 1);
+        o = 1 - smooth(0.18, 1, q);
+        ty = G.lagA * b * q; tyB = G.lagB * b * q;
+        heroA.style.transform = ty ? 'translate3d(0,' + fmt(ty) + 'px,0)' : '';
+        heroB.style.transform = tyB ? 'translate3d(0,' + fmt(tyB) + 'px,0)' : '';
+        if (heroPlace) { var po = (1 - smooth(0.1, 1, sc / G.placeEnd)).toFixed(3); if (heroPlace._os !== po) { heroPlace._os = po; heroPlace.style.opacity = po; } }
+      } else {
+        o = 1 - smooth(0.28, 0.96, t);
+        heroIn.style.transform = o < 1 ? 'translate3d(0,' + fmt(-22 * smooth(0.2, 1, t)) + 'px,0)' : '';
+      }
       heroIn.style.opacity = o.toFixed(3);
-      heroIn.style.transform = o < 1 ? 'translate3d(0,' + fmt(-22 * smooth(0.2, 1, t)) + 'px,0)' : '';
       var gone = o < 0.02;
       if (gone !== heroGone) { heroGone = gone; head.classList.toggle('gone', gone); }
-      var at = o > 0.5 && (G.ctaBottom || 0) - sc > G.head;
+      var at = o > 0.5 && (G.ctaBottom || 0) - sc + tyB > G.head;
       if (mast && at !== atHero) { atHero = at; mast.classList.toggle('at-hero', at); }
     }
     report.t = t;
