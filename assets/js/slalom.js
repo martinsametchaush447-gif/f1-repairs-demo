@@ -27,22 +27,29 @@
   var car = floor.querySelector('.car');
   var shade = floor.querySelector('.car-shadow');
   var dots = Array.prototype.slice.call(floor.querySelectorAll('.trail i'));
+  var lamps = floor.querySelector('.trail b');
+  var glow = floor.querySelector('.sl-glow');
+  var ghosts = Array.prototype.slice.call(floor.querySelectorAll('.ghost'));
   var bayEl = floor.querySelector('.sl-bay');
   var probeS = document.querySelector('.sl-probe-s');
   var probeL = document.querySelector('.sl-probe-l');
-
-  var TAU = 50, FLOOR_RATE = 0.4;
+  var SMOOTH = 44;
+  var TRAIL_T = 150, TRAIL_MAX = 0.46, TRAIL_Q = 0.76;
   var G = null;
-  var shown = NaN, lastT = 0, velS = 0, prevShown = NaN, lastKey = '', lastEntry = '', heroGone = false, atHero = null;
+  var shown = NaN, lastT = 0, carV = 0, prevTarget = NaN, lastKey = '', lastEntry = '', heroGone = false, atHero = null;
+  var spd = 0, trA = 0, swB = 0, roll = 0;
+  var drawSc = 0;
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function smooth(e0, e1, x) { var t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+  function smoother(e0, e1, x) { var t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
   function fmt(v) { return Math.round(v * 100) / 100; }
+  function setO(el, v) { var t = v.toFixed(3); if (el._os !== t) { el._os = t; el.style.opacity = t; } el._o = v; }
   function fail(e) {
     root.classList.remove('sl-live', 'sl-ready');
     report.error = String(e && e.stack || e); report.mode = 'static';
     try {
-      [car, shade, plane, studio, heroIn, bayEl, count].concat(dots || []).forEach(function (el) { if (el) el.removeAttribute('style'); });
+      [car, shade, plane, studio, heroIn, bayEl, count, glow, lamps].concat(dots || [], ghosts || []).forEach(function (el) { if (el) el.removeAttribute('style'); });
       (gateEls || []).forEach(function (g) { g.querySelectorAll('[style]').forEach(function (el) { el.removeAttribute('style'); }); g.classList.remove('near'); });
       if (head) head.classList.remove('gone');
     } catch (_) {}
@@ -63,6 +70,15 @@
     var x = a.x + (b.x - a.x) * (1 - Math.cos(Math.PI * t)) / 2;
     var dxdy = (b.x - a.x) * Math.PI * Math.sin(Math.PI * t) / (2 * L);
     return { x: x, h: -Math.atan(dxdy) };
+  }
+  function pathK(pts, y) {
+    var n = pts.length;
+    if (y <= pts[0].y || y >= pts[n - 1].y) return { x2: 0, h1: 0 };
+    var lo = 0, hi = n - 1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (pts[mid].y <= y) lo = mid; else hi = mid; }
+    var a = pts[lo], b = pts[hi], L = b.y - a.y, t = (y - a.y) / L, d = b.x - a.x;
+    var x1 = d * Math.PI * Math.sin(Math.PI * t) / (2 * L), x2 = d * Math.PI * Math.PI * Math.cos(Math.PI * t) / (2 * L * L);
+    return { x2: x2, h1: Math.abs(x2) / (1 + x1 * x1) };
   }
   function corners(cx, cy, h, hw, hl) {
     var c = Math.cos(h), s = Math.sin(h);
@@ -228,7 +244,10 @@
       g._k = ''; g._near = undefined;
     });
     G = { W: W, pts: pts, gates: gates, sy: pts[0].y, ey: ey, hw: hw, hl: hl, carW: carW, carH: carH, fl: fl,
-          shW: shade.offsetWidth, shH: shade.offsetHeight, desk: desk };
+          shW: shade.offsetWidth, shH: shade.offsetHeight, desk: desk,
+          mw: dots.length ? dots[0].offsetWidth : 0, mh: dots.length ? dots[0].offsetHeight : 0,
+          lw: lamps ? lamps.offsetWidth : 0, lh: lamps ? lamps.offsetHeight : 0,
+          glW: glow ? glow.offsetWidth : 0, glH: glow ? glow.offsetHeight : 0 };
     measureScroll();
   }
   function measureScroll() {
@@ -313,31 +332,70 @@
     var cx = pt.x, cy = s, h = pt.h;
     report.car = [cx, cy, h];
     car.style.transform = 'translate3d(' + fmt(cx - G.carW / 2) + 'px,' + fmt(cy - G.carH / 2) + 'px,0) rotate(' + h.toFixed(4) + 'rad)';
-    var ox = G.carW * 0.06, oy = G.carW * 0.14;
+    var ox = G.carW * 0.06 + roll * G.carW * 0.05, oy = G.carW * 0.14;
     shade.style.transform = 'translate3d(' + fmt(cx - G.shW / 2 + ox) + 'px,' + fmt(cy - G.shH / 2 + oy) + 'px,0) rotate(' + h.toFixed(4) + 'rad)';
-    var strength = clamp((velS - 0.15) / 1.6, 0, 1);
-    var half = dots.length / 2, lat = G.hw * 0.56, step = G.carH * 0.055;
-    for (var i = 0; i < dots.length; i++) {
-      var kk = i % half, sideSign = i < half ? -1 : 1;
-      var op = strength * Math.pow(1 - kk / half, 2) * 0.4;
-      var el = dots[i];
-      if (op < 0.01) { if (el._o !== 0) { el.style.opacity = '0'; el._o = 0; } continue; }
-      var yy = s - G.hl * 0.93 - kk * step;
-      var p2 = pathAt(pts, yy), c = Math.cos(p2.h), sn = Math.sin(p2.h);
-      el.style.transform = 'translate3d(' + fmt(p2.x + sideSign * lat * c - 3) + 'px,' + fmt(yy + sideSign * lat * sn - 8) + 'px,0) rotate(' + p2.h.toFixed(3) + 'rad) scaleY(' + (1 + 0.5 * strength).toFixed(2) + ')';
-      el.style.opacity = op.toFixed(3); el._o = op;
+    var rear = s - G.hl * 0.93, i, el, p2;
+    if (glow) {
+      var go = trA * 0.7;
+      if (go < 0.005) { if (glow._o !== 0) setO(glow, 0); }
+      else {
+        var gy = rear - G.carH * 0.16;
+        p2 = pathAt(pts, gy);
+        glow.style.transform = 'translate3d(' + fmt(p2.x - G.glW / 2) + 'px,' + fmt(gy - G.glH / 2) + 'px,0) rotate(' + p2.h.toFixed(4) + 'rad)';
+        setO(glow, go);
+      }
+    }
+    var dir = spd >= 0 ? 1 : -1, Lb = Math.min(Math.abs(spd) * 24, G.carH * 0.42);
+    for (i = 0; i < ghosts.length; i++) {
+      el = ghosts[i];
+      var o = swB * (i ? 0.2 : 0.4);
+      if (o < 0.01) { if (el._o !== 0) setO(el, 0); continue; }
+      var gyy = clamp(s - dir * (i ? 0.9 : 0.42) * Lb, G.sy, G.ey);
+      p2 = pathAt(pts, gyy);
+      el.style.transform = 'translate3d(' + fmt(p2.x - G.carW / 2) + 'px,' + fmt(gyy - G.carH / 2) + 'px,0) rotate(' + p2.h.toFixed(4) + 'rad)';
+      setO(el, o);
+    }
+    var half = dots.length / 2, lat = G.hw * 0.56, R = G.hl * 0.93 - G.carH * 0.02, sd, kk;
+    var Lt = Math.min(Math.max(0, spd) * TRAIL_T, G.carH * 1.8);
+    var gap = Lt / half, segOn = trA > 0 && Lt > 3;
+    var lampAt = function (sk, side) {
+      var q = sk === s ? pt : pathAt(pts, sk), cq = Math.cos(q.h), sq = Math.sin(q.h);
+      return [q.x + side * lat * cq + R * sq, sk + side * lat * sq - R * cq];
+    };
+    for (sd = 0; sd < 2; sd++) {
+      var side = sd ? 1 : -1, P = segOn ? lampAt(s, side) : null;
+      for (kk = 0; kk < half; kk++) {
+        el = dots[kk + sd * half];
+        var op = segOn ? trA * TRAIL_MAX * Math.pow(TRAIL_Q, kk) : 0;
+        if (op < 0.008) { if (el._o !== 0) setO(el, 0); continue; }
+        var Q = lampAt(Math.max(G.sy, s - (kk + 1) * gap), side);
+        var dx = Q[0] - P[0], dy = Q[1] - P[1], len = Math.sqrt(dx * dx + dy * dy) + 0.5;
+        el.style.transform = 'translate3d(' + fmt((P[0] + Q[0]) / 2 - G.mw / 2) + 'px,' + fmt((P[1] + Q[1]) / 2 - G.mh / 2) + 'px,0) rotate('
+          + Math.atan2(dx, -dy).toFixed(4) + 'rad) scaleY(' + (len / G.mh).toFixed(4) + ')';
+        setO(el, op);
+        P = Q;
+      }
+    }
+    if (lamps) {
+      var lo2 = trA * 0.62;
+      if (lo2 < 0.008) { if (lamps._o !== 0) setO(lamps, 0); }
+      else {
+        lamps.style.transform = 'translate3d(' + fmt(cx + R * Math.sin(h) - G.lw / 2) + 'px,' + fmt(s - R * Math.cos(h) - G.lh / 2) + 'px,0) rotate(' + h.toFixed(4) + 'rad)';
+        setO(lamps, lo2);
+      }
     }
     var nearest = 0, nd = Infinity;
     for (var j = 0; j < G.gates.length; j++) {
       var g = G.gates[j], d = s - g.ay, pitch = g.pitch;
       if (Math.abs(d) < nd) { nd = Math.abs(d); nearest = j; }
-      var lit = Math.round(smooth(-0.95 * pitch, -0.08 * pitch, d) * 240) / 240;
+      var lit = Math.round(smoother(-0.95 * pitch, -0.08 * pitch, d) * 240) / 240;
       var lift = Math.round(Math.exp(-Math.pow(d / (0.45 * pitch), 2)) * 200) / 200;
       var key = lit + ':' + lift;
       if (g._k !== key) {
         g._k = key;
-        var light = (0.26 + 0.74 * lit).toFixed(3);
+        var light = (0.26 + 0.66 * lit + 0.08 * lift).toFixed(3);
         g.lp.style.opacity = light; g.lt.style.opacity = light;
+        g.lp.style.transform = lift > 0.004 ? 'scale(' + (1 + 0.06 * lift).toFixed(4) + ')' : '';
         g.dm.style.opacity = (0.42 * (1 - lit)).toFixed(3);
         g.capEl.style.opacity = (0.62 + 0.38 * lit).toFixed(3);
         g.lift.style.transform = lift > 0.004 ? 'translate3d(0,' + (-lift * 2).toFixed(2) + 'px,0) scale(' + (1 + 0.035 * lift).toFixed(4) + ')' : '';
@@ -349,7 +407,7 @@
     if (count) {
       var last = G.gates[G.gates.length - 1];
       var f0 = last.ay + 0.25 * (G.ey - last.ay), f1 = Math.max(f0 + 8, G.ey - 2);
-      var co = smooth(0.35 * G.E, 0.85 * G.E, window.scrollY) * (1 - smooth(f0, f1, s));
+      var co = smooth(0.35 * G.E, 0.85 * G.E, drawSc) * (1 - smooth(f0, f1, s));
       var ck = co.toFixed(2);
       if (ck !== countKey) { countKey = ck; count.style.opacity = ck; }
       if (nearest !== curN) { curN = nearest; countNum.textContent = String(nearest + 1); }
@@ -362,30 +420,42 @@
     var dt = lastT ? Math.min(250, t - lastT) : 16;
     lastT = t;
     var sc = window.scrollY;
-    if (!isFinite(shown)) shown = target;
+    var tv = isFinite(prevTarget) ? (target - prevTarget) / Math.max(1, dt) : 0;
+    prevTarget = target;
+    if (!isFinite(shown)) { shown = target; carV = 0; }
     else {
+      var om = 2 / SMOOTH, x = om * dt, ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      var ch = shown - target, tmp = (carV + om * ch) * dt;
+      carV = (carV - om * tmp) * ex;
+      shown = target + (ch + tmp) * ex;
       var lag = shown - target;
-      lag *= Math.exp(-dt / TAU);
-      var stepMin = FLOOR_RATE * dt;
-      lag = Math.abs(lag) <= stepMin ? 0 : lag - (lag > 0 ? stepMin : -stepMin);
-      lag = clamp(lag, -G.maxLag, G.maxLag);
-      shown = target + lag;
+      if (lag > G.maxLag || lag < -G.maxLag) { shown = target + clamp(lag, -G.maxLag, G.maxLag); carV = tv; }
       var yTop = G.fTop + shown - sc;
       var lo = G.head + G.ext, hi = window.innerHeight - G.barH - G.ext;
-      if (yTop < lo) shown += lo - yTop; else if (yTop > hi) shown -= yTop - hi;
-      shown = clamp(shown, G.sy, G.ey);
+      if (yTop < lo) { shown += lo - yTop; carV = tv; } else if (yTop > hi) { shown -= yTop - hi; carV = tv; }
+      var sh2 = clamp(shown, G.sy, G.ey);
+      if (sh2 !== shown) { shown = sh2; carV = 0; }
+      if (Math.abs(shown - target) < 0.01 && Math.abs(carV) < 0.0005 && Math.abs(tv) < 0.0005) { shown = target; carV = 0; }
       if (Math.abs(shown - target) > report.maxLag) report.maxLag = Math.abs(shown - target);
     }
-    var v = isFinite(prevShown) ? (shown - prevShown) / Math.max(1, dt) : 0;
-    prevShown = shown;
-    velS += (v - velS) * (1 - Math.exp(-dt / 90));
-    if (Math.abs(velS) < 0.002) velS = 0;
-    entry(sc);
-    var key = shown.toFixed(2) + '|' + velS.toFixed(3);
+    spd += (carV - spd) * (1 - Math.exp(-dt / 45));
+    if (carV === 0 && Math.abs(spd) < 0.003) spd = 0;
+    var sp = Math.abs(spd), k = pathK(G.pts, shown);
+    var aT = smooth(0.03, 0.55, Math.max(0, spd));
+    trA += (aT - trA) * (1 - Math.exp(-dt / (aT > trA ? 50 : 110)));
+    if (aT === 0 && trA < 0.012) trA = 0;
+    var bT = smooth(0.35, 1.6, sp) * (0.3 + 0.7 * clamp(k.h1 / 0.009, 0, 1));
+    swB += (bT - swB) * (1 - Math.exp(-dt / (bT > swB ? 40 : 90)));
+    if (bT === 0 && swB < 0.01) swB = 0;
+    var rT = clamp(sp * sp * k.x2 / 0.006, -1, 1);
+    roll += (rT - roll) * (1 - Math.exp(-dt / 80));
+    if (Math.abs(rT) < 0.003 && Math.abs(roll) < 0.003) roll = 0;
+    entry(sc); drawSc = sc;
+    var key = shown.toFixed(2) + '|' + trA.toFixed(3) + '|' + swB.toFixed(3) + '|' + roll.toFixed(3) + '|' + spd.toFixed(3);
     if (key !== lastKey) { lastKey = key; draw(shown); }
-    report.s = shown; report.target = target; report.v = velS; report.sc = sc;
-    var settled = Math.abs(shown - target) < 0.01 && velS === 0 && t - lastScrollT > 400;
-    if (settled) { running = false; lastT = 0; report.idle = true; return; }
+    report.s = shown; report.target = target; report.v = spd; report.sc = sc; report.trail = trA; report.swish = swB; report.roll = roll;
+    var settled = shown === target && carV === 0 && spd === 0 && trA === 0 && swB === 0 && roll === 0 && t - lastScrollT > 400;
+    if (settled) { running = false; lastT = 0; prevTarget = NaN; report.idle = true; return; }
     report.idle = false;
     requestAnimationFrame(frame);
   }
@@ -416,9 +486,13 @@
 
   function start() {
     try {
+      ghosts.forEach(function (gh) {
+        var im = gh.querySelector('img');
+        if (im && !im.getAttribute('src') && im.getAttribute('data-src')) im.setAttribute('src', im.getAttribute('data-src'));
+      });
       build();
       lastW = floor.clientWidth; lastH = floor.offsetHeight;
-      shown = targetS(); entry(window.scrollY); draw(shown);
+      drawSc = window.scrollY; shown = targetS(); entry(drawSc); draw(shown);
       root.classList.add('sl-ready');
       report.mode = 'live';
       wake();
