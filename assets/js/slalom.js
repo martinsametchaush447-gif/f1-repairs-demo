@@ -54,14 +54,19 @@
       return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f, hd[lo] + (hd[hi] - hd[lo]) * f];
     }
     function ease(u) { return -(Math.cos(Math.PI * u) - 1) / 2; }
-    var played = false, io = null, margin = '', rz = 0;
+    var played = false, io = null, margin = '', rz = 0, dwell = 0, clearTop = 0, clearBot = 0;
     function clearMargin() {
       var mast = document.querySelector('.home-mast'), top = mast ? Math.round(mast.getBoundingClientRect().bottom) : 0, bottom = 0;
       if (bar && getComputedStyle(bar).position === 'fixed') {
         var bt = bar.getBoundingClientRect().top;
         if (bt > window.innerHeight * 0.5) bottom = Math.round(window.innerHeight - bt) + 12;
       }
-      return '-' + Math.max(0, top) + 'px 0px -' + Math.max(0, bottom) + 'px 0px';
+      clearTop = Math.max(0, top); clearBot = Math.max(0, bottom);
+      return '-' + clearTop + 'px 0px -' + clearBot + 'px 0px';
+    }
+    function stillClear() {
+      var r = map.getBoundingClientRect(), lo = clearTop, hi = window.innerHeight - clearBot;
+      return (r.top >= lo - 3 && r.bottom <= hi + 3) || (r.top <= lo + 2 && r.bottom >= hi - 2);
     }
     function watch() {
       var m = clearMargin();
@@ -74,9 +79,15 @@
     function onSeen(es) {
       var e = es[es.length - 1];
       var full = e.intersectionRatio >= 0.99 || (e.rootBounds && e.isIntersecting && e.intersectionRect.height >= e.rootBounds.height - 2);
-      if (played || !full) return;
-      played = true; io.disconnect(); window.removeEventListener('resize', onResize);
-      play();
+      if (played) return;
+      if (!full) { if (dwell) { clearTimeout(dwell); dwell = 0; } return; }
+      if (dwell) return;
+      dwell = setTimeout(function () {
+        dwell = 0;
+        if (played || !stillClear()) return;
+        played = true; io.disconnect(); window.removeEventListener('resize', onResize);
+        play();
+      }, 250);
     }
     function onResize() { if (!rz) rz = requestAnimationFrame(function () { rz = 0; watch(); }); }
     function play() {
