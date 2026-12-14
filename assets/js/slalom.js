@@ -5,11 +5,101 @@
   var report = window.__slalom = { builds: 0, violations: [], minPart: Infinity, minCap: Infinity, edgeMin: Infinity, maxLag: 0, mode: 'static' };
   var bar = document.querySelector('.home .quick-bar');
   var quoteEl = document.getElementById('contact');
+  var cbActs = document.querySelector('.cb-acts');
   if (bar && quoteEl && window.IntersectionObserver) {
-    new IntersectionObserver(function (es) {
-      es.forEach(function (e) { bar.classList.toggle('q-hide', e.intersectionRatio > 0.55 && window.innerWidth < 900); });
-    }, { threshold: [0, 0.55, 1] }).observe(quoteEl);
+    var over = { q: false, c: false };
+    var barIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.target === quoteEl) over.q = e.intersectionRatio > 0.55; else over.c = e.intersectionRatio > 0.95;
+      });
+      bar.classList.toggle('q-hide', (over.q || over.c) && window.innerWidth < 900);
+    }, { threshold: [0, 0.55, 0.95, 1] });
+    barIO.observe(quoteEl);
+    if (cbActs) barIO.observe(cbActs);
   }
+  (function collectionTrip() {
+    var map = document.querySelector('.cb-map'), carEl = map && map.querySelector('.cb-car');
+    if (!map || !carEl || !carEl.animate || !window.IntersectionObserver) return;
+    if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+    var R = (map.getAttribute('data-road') || '').split(',').map(Number);
+    if (R.length !== 8 || R.some(isNaN)) return;
+    var LANE = 18, T_GO = 1500, T_WAIT = 450, T_BACK = 1500;
+    function bez(t) { var u = 1 - t; return [u * u * u * R[0] + 3 * u * u * t * R[2] + 3 * u * t * t * R[4] + t * t * t * R[6],
+                                             u * u * u * R[1] + 3 * u * u * t * R[3] + 3 * u * t * t * R[5] + t * t * t * R[7]]; }
+    function bezD(t) { var u = 1 - t; return [3 * u * u * (R[2] - R[0]) + 6 * u * t * (R[4] - R[2]) + 3 * t * t * (R[6] - R[4]),
+                                              3 * u * u * (R[3] - R[1]) + 6 * u * t * (R[5] - R[3]) + 3 * t * t * (R[7] - R[5])]; }
+    function lanePt(t, back) {
+      var b = bez(t), d = bezD(t), l = Math.sqrt(d[0] * d[0] + d[1] * d[1]) || 1, dx = d[0] / l, dy = d[1] / l;
+      if (!back) { dx = -dx; dy = -dy; }
+      return [b[0] + LANE * dy, b[1] - LANE * dx];
+    }
+    var pts = [], N = 90, A = 26, i, a;
+    for (i = 0; i <= N; i++) pts.push(lanePt(1 - i / N, false));
+    for (i = 1; i < A; i++) { a = Math.PI / 2 + Math.PI * i / A; pts.push([R[0] + LANE * Math.cos(a), R[1] + LANE * Math.sin(a)]); }
+    var midI = N + Math.round(A / 2);
+    for (i = 0; i <= N; i++) pts.push(lanePt(i / N, true));
+    for (i = 1; i <= A; i++) { a = -Math.PI / 2 + Math.PI * i / A; pts.push([R[6] + LANE * Math.cos(a), R[7] + LANE * Math.sin(a)]); }
+    var cum = [0], hd = [], prev = null;
+    for (i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.sqrt(Math.pow(pts[i][0] - pts[i - 1][0], 2) + Math.pow(pts[i][1] - pts[i - 1][1], 2)));
+    for (i = 0; i < pts.length; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(pts.length - 1, i + 1)];
+      var h = Math.atan2(-(p1[0] - p0[0]), p1[1] - p0[1]);
+      if (prev !== null) { while (h - prev > Math.PI) h -= 2 * Math.PI; while (h - prev < -Math.PI) h += 2 * Math.PI; }
+      hd.push(h); prev = h;
+    }
+    function at(s) {
+      var lo = 0, hi = cum.length - 1;
+      while (hi - lo > 1) { var m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+      var f = cum[hi] > cum[lo] ? (s - cum[lo]) / (cum[hi] - cum[lo]) : 0;
+      return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f, hd[lo] + (hd[hi] - hd[lo]) * f];
+    }
+    function ease(u) { return -(Math.cos(Math.PI * u) - 1) / 2; }
+    var played = false, io = null, margin = '', rz = 0;
+    function clearMargin() {
+      var mast = document.querySelector('.home-mast'), top = mast ? Math.round(mast.getBoundingClientRect().bottom) : 0, bottom = 0;
+      if (bar && getComputedStyle(bar).position === 'fixed') {
+        var bt = bar.getBoundingClientRect().top;
+        if (bt > window.innerHeight * 0.5) bottom = Math.round(window.innerHeight - bt) + 12;
+      }
+      return '-' + Math.max(0, top) + 'px 0px -' + Math.max(0, bottom) + 'px 0px';
+    }
+    function watch() {
+      var m = clearMargin();
+      if (played || m === margin) return;
+      margin = m;
+      if (io) io.disconnect();
+      io = new IntersectionObserver(onSeen, { rootMargin: m, threshold: [0, 0.5, 0.9, 0.99, 1] });
+      io.observe(map);
+    }
+    function onSeen(es) {
+      var e = es[es.length - 1];
+      var full = e.intersectionRatio >= 0.99 || (e.rootBounds && e.isIntersecting && e.intersectionRect.height >= e.rootBounds.height - 2);
+      if (played || !full) return;
+      played = true; io.disconnect(); window.removeEventListener('resize', onResize);
+      play();
+    }
+    function onResize() { if (!rz) rz = requestAnimationFrame(function () { rz = 0; watch(); }); }
+    function play() {
+      var W = map.clientWidth, H = map.clientHeight, k = W / 400, cw = carEl.offsetWidth, ch = carEl.offsetHeight;
+      if (!W || !cw) return;
+      var Sx = 0.8 * W, Sy = 0.41 * H, total = T_GO + T_WAIT + T_BACK, L = cum[cum.length - 1], sMid = cum[midI], frames = [], K = 40, j;
+      var key = function (s, off) {
+        var q = at(s);
+        frames.push({ offset: Math.min(1, off), transform: 'translate(' + (q[0] * k - Sx - cw / 2).toFixed(2) + 'px,' + (q[1] * k - Sy - ch / 2).toFixed(2) + 'px) rotate(' + q[2].toFixed(4) + 'rad)' });
+      };
+      for (j = 0; j <= K; j++) key(sMid * ease(j / K), (j / K) * T_GO / total);
+      key(sMid, (T_GO + T_WAIT) / total);
+      for (j = 1; j <= K; j++) key(sMid + (L - sMid) * ease(j / K), (T_GO + T_WAIT + (j / K) * T_BACK) / total);
+      carEl.style.willChange = 'transform';
+      var anim = carEl.animate(frames, { duration: total, easing: 'linear' });
+      window.__cbTrip = { state: 'running', frames: frames.length, start: performance.now() };
+      anim.onfinish = function () { anim.cancel(); carEl.style.willChange = ''; window.__cbTrip.state = 'done'; };
+    }
+    watch();
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('load', onResize);
+    window.__cbTripMargin = function () { return margin; };
+  })();
 
   if (!root.classList.contains('sl-live')) return;
 
