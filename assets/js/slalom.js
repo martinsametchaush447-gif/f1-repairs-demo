@@ -54,7 +54,7 @@
       return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f, hd[lo] + (hd[hi] - hd[lo]) * f];
     }
     function ease(u) { return -(Math.cos(Math.PI * u) - 1) / 2; }
-    var played = false, io = null, margin = '', rz = 0, dwell = 0, clearTop = 0, clearBot = 0;
+    var played = false, io = null, margin = '', rz = 0, dwell = 0, clearTop = 0, clearBot = 0, tripAnim = null, takeBacks = 0;
     function clearMargin() {
       var mast = document.querySelector('.home-mast'), top = mast ? Math.round(mast.getBoundingClientRect().bottom) : 0, bottom = 0;
       if (bar && getComputedStyle(bar).position === 'fixed') {
@@ -79,13 +79,19 @@
     function onSeen(es) {
       var e = es[es.length - 1];
       var full = e.intersectionRatio >= 0.99 || (e.rootBounds && e.isIntersecting && e.intersectionRect.height >= e.rootBounds.height - 2);
-      if (played) return;
+      if (played) {
+        if (!e.isIntersecting && tripAnim && window.__cbTrip && performance.now() - window.__cbTrip.start < 1200) {
+          tripAnim.cancel(); tripAnim = null; carEl.style.willChange = ''; played = false; takeBacks++;
+          window.__cbTrip = { state: 'taken-back', takeBacks: takeBacks };
+        }
+        return;
+      }
       if (!full) { if (dwell) { clearTimeout(dwell); dwell = 0; } return; }
       if (dwell) return;
       dwell = setTimeout(function () {
         dwell = 0;
         if (played || !stillClear()) return;
-        played = true; io.disconnect(); window.removeEventListener('resize', onResize);
+        played = true;
         play();
       }, 250);
     }
@@ -93,9 +99,10 @@
     function play() {
       var W = map.clientWidth, H = map.clientHeight, k = W / 400, cw = carEl.offsetWidth, ch = carEl.offsetHeight;
       if (!W || !cw) return;
-      var Sx = 0.8 * W, Sy = 0.41 * H, total = T_GO + T_WAIT + T_BACK, L = cum[cum.length - 1], sMid = cum[midI], frames = [], K = 40, j;
+      var Sx = R[6] * k, Sy = (R[7] + LANE) * k, total = T_GO + T_WAIT + T_BACK, L = cum[cum.length - 1], sMid = cum[midI], frames = [], K = 40, j;
       var key = function (s, off) {
         var q = at(s);
+        if (off >= 1) q = [q[0], q[1], Math.PI / 2 + 2 * Math.PI * Math.round((q[2] - Math.PI / 2) / (2 * Math.PI))];
         frames.push({ offset: Math.min(1, off), transform: 'translate(' + (q[0] * k - Sx - cw / 2).toFixed(2) + 'px,' + (q[1] * k - Sy - ch / 2).toFixed(2) + 'px) rotate(' + q[2].toFixed(4) + 'rad)' });
       };
       for (j = 0; j <= K; j++) key(sMid * ease(j / K), (j / K) * T_GO / total);
@@ -103,8 +110,12 @@
       for (j = 1; j <= K; j++) key(sMid + (L - sMid) * ease(j / K), (T_GO + T_WAIT + (j / K) * T_BACK) / total);
       carEl.style.willChange = 'transform';
       var anim = carEl.animate(frames, { duration: total, easing: 'linear' });
-      window.__cbTrip = { state: 'running', frames: frames.length, start: performance.now() };
-      anim.onfinish = function () { anim.cancel(); carEl.style.willChange = ''; window.__cbTrip.state = 'done'; };
+      tripAnim = anim;
+      window.__cbTrip = { state: 'running', frames: frames.length, start: performance.now(), takeBacks: takeBacks };
+      anim.onfinish = function () {
+        anim.cancel(); tripAnim = null; carEl.style.willChange = ''; window.__cbTrip.state = 'done';
+        if (io) io.disconnect(); window.removeEventListener('resize', onResize);
+      };
     }
     watch();
     window.addEventListener('resize', onResize, { passive: true });
